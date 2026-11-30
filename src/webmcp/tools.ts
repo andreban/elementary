@@ -8,17 +8,6 @@ import type { GameState } from '../engine/gameState.ts';
 import { fullMask, singleBitValue } from '../engine/solver.ts';
 import type { BestTimes, Clue, GridSize, ItemRef } from '../engine/types.ts';
 
-declare global {
-  namespace WebMCP {
-    interface ModelContextTool {
-      outputSchema?: object;
-    }
-    interface RegisteredTool {
-      outputSchema?: object | null;
-    }
-  }
-}
-
 export interface SherlockWebMcpHost {
   getState(): GameState;
   getBestTimes(): BestTimes;
