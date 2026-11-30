@@ -68,6 +68,14 @@ You can run local schema evaluations with:
 npx webmcp-evals local -t webmcp/schema.json -e webmcp/evals.json
 ```
 
+## Deployment
+
+Every push to `main` runs the tests, builds, and syncs `dist/` to Cloud Storage ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)). Configure a `production` GitHub Actions environment (restricted to `main`) with the following secrets:
+
+- `GCP_WORKLOAD_IDENTITY_PROVIDER`
+- `GCS_BUCKET`
+- `GCS_PREFIX`
+
 ## License
 
 Copyright 2026 Andre Cipriani Bandarra. Licensed under the [Apache License, Version 2.0](LICENSE).
