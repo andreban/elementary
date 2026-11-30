@@ -1,7 +1,7 @@
 // Copyright 2026 Andre Cipriani Bandarra
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { GameState } from '../engine/gameState.ts';
 import type { BestTimes, GridSize } from '../engine/types.ts';
 import { registerSherlockWebMcpTools, type SherlockWebMcpHost } from './tools.ts';
@@ -15,14 +15,14 @@ describe('WebMCP tools', () => {
   let captured: Map<string, CapturedRegistration>;
   let state: GameState;
   let bestTimes: BestTimes;
-  let syncSpy: ReturnType<typeof vi.fn>;
+  let syncSpy: Mock<SherlockWebMcpHost['syncUi']>;
   let cleanup: () => void;
 
   beforeEach(() => {
     captured = new Map();
     state = GameState.fromSeed(6, 4242);
     bestTimes = { 4: 48, 6: 310 };
-    syncSpy = vi.fn();
+    syncSpy = vi.fn<SherlockWebMcpHost['syncUi']>();
 
     const mockModelContext = {
       registerTool: vi.fn(
