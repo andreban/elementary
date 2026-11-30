@@ -17,7 +17,7 @@ import type {
   Puzzle,
 } from './types.ts';
 
-interface HistoryEntry {
+export interface HistoryEntry {
   readonly board: BoardMasks;
   readonly hiddenClueIds: number[];
 }
@@ -28,6 +28,7 @@ export interface SerializedGameState {
   readonly seed: number;
   readonly board: BoardMasks;
   readonly hiddenClueIds: number[];
+  readonly undoStack?: readonly HistoryEntry[];
   readonly elapsedSeconds: number;
   readonly hintsUsed: number;
   readonly won: boolean;
@@ -158,6 +159,51 @@ export class GameState {
     this.pushHistory();
     this.board[row]![col] = mask & ~bit;
     this.propagateRowNakedSingles(row);
+    this.clearFeedback();
+    this.won = this.checkWin();
+    return true;
+  }
+
+  /**
+   * Restores a previously eliminated candidate `item` into `(row, col)`.
+   * Returns true if state changed.
+   */
+  restoreItem(row: number, col: number, item: number): boolean {
+    if (this.won) return false;
+    const mask = this.board[row]?.[col];
+    if (mask === undefined) return false;
+    const bit = 1 << item;
+    if ((mask & bit) !== 0) return false;
+
+    this.pushHistory();
+    this.board[row]![col] = mask | bit;
+    this.clearFeedback();
+    this.won = this.checkWin();
+    return true;
+  }
+
+  /**
+   * Un-confirms a confirmed cell `(row, col)` by restoring all candidates in
+   * that cell, and restoring the previously confirmed item into other
+   * non-confirmed cells in the same row.
+   */
+  unconfirmCell(row: number, col: number): boolean {
+    if (this.won) return false;
+    const mask = this.board[row]?.[col];
+    if (mask === undefined) return false;
+    const confirmedItem = singleBitValue(mask);
+    if (confirmedItem < 0) return false;
+
+    const allBits = (1 << this.size) - 1;
+    this.pushHistory();
+    this.board[row]![col] = allBits;
+    const bit = 1 << confirmedItem;
+    for (let c = 0; c < this.size; c++) {
+      if (c === col) continue;
+      if (singleBitValue(this.board[row]![c]!) < 0) {
+        this.board[row]![c] = this.board[row]![c]! | bit;
+      }
+    }
     this.clearFeedback();
     this.won = this.checkWin();
     return true;
@@ -298,6 +344,10 @@ export class GameState {
       seed: this.puzzle.seed,
       board: cloneBoard(this.board),
       hiddenClueIds: Array.from(this.hiddenClueIds),
+      undoStack: this.undoStack.slice(-60).map((entry) => ({
+        board: cloneBoard(entry.board),
+        hiddenClueIds: entry.hiddenClueIds.slice(),
+      })),
       elapsedSeconds: this.elapsedSeconds,
       hintsUsed: this.hintsUsed,
       won: this.won,
@@ -307,9 +357,14 @@ export class GameState {
   static deserialize(data: SerializedGameState): GameState {
     const puzzle = generatePuzzle(data.size, data.seed);
     const state = new GameState(puzzle, data.board);
-    state.hiddenClueIds = new Set(
-      data.hiddenClueIds.filter((id) => puzzle.clues.some((c) => c.id === id)),
-    );
+    const validClueId = (id: number) => puzzle.clues.some((c) => c.id === id);
+    state.hiddenClueIds = new Set(data.hiddenClueIds.filter(validClueId));
+    if (Array.isArray(data.undoStack)) {
+      state.undoStack = data.undoStack.slice(-60).map((entry) => ({
+        board: cloneBoard(entry.board),
+        hiddenClueIds: entry.hiddenClueIds.filter(validClueId),
+      }));
+    }
     state.elapsedSeconds = Math.max(0, Math.floor(data.elapsedSeconds));
     state.hintsUsed = Math.max(0, Math.floor(data.hintsUsed));
     state.won = state.checkWin();

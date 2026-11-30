@@ -125,9 +125,32 @@ export function renderGame(
         iconSize,
       );
     } else {
-      // Draw mini-icon candidates
+      // Draw mini-icon candidates (and faint hover ghost for eliminated slots)
       for (const slot of cell.miniSlots) {
-        if ((mask & (1 << slot.item)) === 0) continue;
+        const present = (mask & (1 << slot.item)) !== 0;
+        const pad = 1;
+        const size = Math.min(slot.rect.w, slot.rect.h) - pad * 2;
+        const ix = slot.rect.x + (slot.rect.w - size) / 2;
+        const iy = slot.rect.y + (slot.rect.h - size) / 2;
+
+        if (!present) {
+          const isHoveredEmpty =
+            hover.kind === 'eliminated-slot' &&
+            hover.row === slot.row &&
+            hover.col === slot.col &&
+            hover.item === slot.item;
+          if (isHoveredEmpty) {
+            ctx.save();
+            ctx.setLineDash([3, 2]);
+            ctx.strokeStyle = THEME.accentTeal;
+            ctx.lineWidth = 1.5;
+            drawRoundedRect(ctx, slot.rect.x + 1, slot.rect.y + 1, slot.rect.w - 2, slot.rect.h - 2, 4);
+            ctx.stroke();
+            ctx.restore();
+            drawIcon(ctx, slot.row, slot.item, ix, iy, size, true);
+          }
+          continue;
+        }
 
         const isHovered =
           hover.kind === 'mini-icon' &&
@@ -139,11 +162,6 @@ export function renderGame(
           isHintCell &&
           state.activeHint !== null &&
           state.activeHint.targetItem === slot.item;
-
-        const pad = 1;
-        const size = Math.min(slot.rect.w, slot.rect.h) - pad * 2;
-        const ix = slot.rect.x + (slot.rect.w - size) / 2;
-        const iy = slot.rect.y + (slot.rect.h - size) / 2;
 
         if (isHintItem) {
           ctx.fillStyle =

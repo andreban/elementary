@@ -1,7 +1,7 @@
 // Copyright 2026 Andre Cipriani Bandarra
 // SPDX-License-Identifier: Apache-2.0
 
-import type { SerializedGameState } from '../engine/gameState.ts';
+import type { HistoryEntry, SerializedGameState } from '../engine/gameState.ts';
 import type { BestTimes, ClickMode, GridSize } from '../engine/types.ts';
 
 const STATE_KEY = 'sherlock_v1_state';
@@ -117,6 +117,24 @@ export function saveGameState(state: SerializedGameState): void {
   }
 }
 
+function parseValidBoard(raw: unknown, size: GridSize): number[][] | null {
+  if (!Array.isArray(raw) || raw.length !== size) return null;
+  const maxMask = (1 << size) - 1;
+  const board: number[][] = [];
+  for (const row of raw) {
+    if (!Array.isArray(row) || row.length !== size) return null;
+    const cleanRow: number[] = [];
+    for (const cell of row) {
+      if (typeof cell !== 'number' || !Number.isInteger(cell) || cell < 1 || cell > maxMask) {
+        return null;
+      }
+      cleanRow.push(cell);
+    }
+    board.push(cleanRow);
+  }
+  return board;
+}
+
 export function loadGameState(): SerializedGameState | null {
   const storage = getSafeStorage();
   if (!storage) return null;
@@ -130,25 +148,27 @@ export function loadGameState(): SerializedGameState | null {
     if (obj.version !== 1) return null;
     if (!isGridSize(obj.size)) return null;
     if (typeof obj.seed !== 'number' || !Number.isInteger(obj.seed)) return null;
-    if (!Array.isArray(obj.board) || obj.board.length !== obj.size) return null;
 
-    const maxMask = (1 << obj.size) - 1;
-    const board: number[][] = [];
-    for (const row of obj.board) {
-      if (!Array.isArray(row) || row.length !== obj.size) return null;
-      const cleanRow: number[] = [];
-      for (const cell of row) {
-        if (typeof cell !== 'number' || !Number.isInteger(cell) || cell < 1 || cell > maxMask) {
-          return null;
-        }
-        cleanRow.push(cell);
-      }
-      board.push(cleanRow);
-    }
+    const board = parseValidBoard(obj.board, obj.size);
+    if (!board) return null;
 
     const hiddenClueIds = Array.isArray(obj.hiddenClueIds)
       ? obj.hiddenClueIds.filter((x): x is number => typeof x === 'number' && Number.isInteger(x))
       : [];
+
+    const undoStack: HistoryEntry[] = [];
+    if (Array.isArray(obj.undoStack)) {
+      for (const item of obj.undoStack.slice(-60)) {
+        if (!item || typeof item !== 'object') continue;
+        const rec = item as Record<string, unknown>;
+        const entryBoard = parseValidBoard(rec.board, obj.size);
+        if (!entryBoard) continue;
+        const entryHidden = Array.isArray(rec.hiddenClueIds)
+          ? rec.hiddenClueIds.filter((x): x is number => typeof x === 'number' && Number.isInteger(x))
+          : [];
+        undoStack.push({ board: entryBoard, hiddenClueIds: entryHidden });
+      }
+    }
 
     const elapsedSeconds =
       typeof obj.elapsedSeconds === 'number' && Number.isFinite(obj.elapsedSeconds)
@@ -166,6 +186,7 @@ export function loadGameState(): SerializedGameState | null {
       seed: obj.seed,
       board,
       hiddenClueIds,
+      undoStack,
       elapsedSeconds,
       hintsUsed,
       won: Boolean(obj.won),
