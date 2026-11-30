@@ -1,0 +1,9 @@
+<!--
+  Copyright 2026 Andre Cipriani Bandarra
+  SPDX-License-Identifier: Apache-2.0
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="12" fill="#2b3342" stroke="#f5c542" stroke-width="4"/>
+  <circle cx="28" cy="28" r="14" fill="#efe6cf" stroke="#1e2430" stroke-width="4"/>
+  <line x1="39" y1="39" x2="52" y2="52" stroke="#f5c542" stroke-width="6" stroke-linecap="round"/>
+</svg>

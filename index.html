@@ -1,0 +1,108 @@
+<!doctype html>
+<!--
+  Copyright 2026 Andre Cipriani Bandarra
+  SPDX-License-Identifier: Apache-2.0
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self';"
+    />
+    <title>Sherlock: The Game of Logic</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas
+        id="game-canvas"
+        aria-label="Sherlock: The Game of Logic game board"
+        tabindex="0"
+      ></canvas>
+    </div>
+
+    <dialog id="seed-dialog" class="retro-dialog" aria-labelledby="seed-dialog-title">
+      <form method="dialog" id="seed-form" class="retro-dialog-form">
+        <h2 id="seed-dialog-title">Load Puzzle Seed</h2>
+        <p class="retro-dialog-desc">Enter a puzzle number (1–999999) to play or share a specific board.</p>
+        <label class="retro-label" for="seed-input">Puzzle #</label>
+        <input
+          id="seed-input"
+          name="seed"
+          type="number"
+          min="1"
+          max="999999"
+          step="1"
+          required
+          autocomplete="off"
+        />
+        <div class="retro-dialog-actions">
+          <button type="button" id="seed-cancel" class="retro-btn">Cancel</button>
+          <button type="submit" class="retro-btn retro-btn-primary">Load Puzzle</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="help-dialog" class="retro-dialog retro-dialog-wide" aria-labelledby="help-dialog-title">
+      <div class="retro-dialog-form">
+        <h2 id="help-dialog-title">How to Play &amp; Clue Guide</h2>
+        <p class="retro-dialog-desc">
+          Each row is a category of icons, and every icon appears <strong>exactly once</strong> per row.
+          Use the clues to deduce which icon belongs in each cell.
+        </p>
+
+        <h3 class="retro-section-title">Row Clues (Horizontal)</h3>
+        <div class="clue-legend">
+          <div class="clue-legend-row">
+            <span class="clue-badge clue-badge-green">A ↔ B</span>
+            <span><strong>Next To:</strong> A and B are in immediately adjacent columns (either order: A–B or B–A).</span>
+          </div>
+          <div class="clue-legend-row">
+            <span class="clue-badge clue-badge-red">A ✕↔ B</span>
+            <span><strong>Not Next To:</strong> A and B are <em>not</em> in immediately adjacent columns (they may be farther apart or in the same column).</span>
+          </div>
+          <div class="clue-legend-row">
+            <span class="clue-badge clue-badge-blue">A → B</span>
+            <span><strong>Immediately Left Of:</strong> A is directly to the left of B (one column left, no gap).</span>
+          </div>
+          <div class="clue-legend-row">
+            <span class="clue-badge clue-badge-purple">A …→ B</span>
+            <span><strong>Somewhere Left Of:</strong> A is in any column to the left of B (adjacent or separated by one or more columns).</span>
+          </div>
+          <div class="clue-legend-row">
+            <span class="clue-badge clue-badge-dark">A ↔ M ↔ B</span>
+            <span><strong>Immediately Between:</strong> The middle icon M sits directly between A and B (either A–M–B or B–M–A). M can never be in the first or last column.</span>
+          </div>
+        </div>
+
+        <h3 class="retro-section-title">Column Clues (Vertical)</h3>
+        <div class="clue-legend">
+          <div class="clue-legend-row">
+            <span class="clue-badge clue-badge-green">A ═ B</span>
+            <span><strong>Same Column:</strong> A and B belong in the exact same vertical column.</span>
+          </div>
+          <div class="clue-legend-row">
+            <span class="clue-badge clue-badge-red">A ✕ B</span>
+            <span><strong>Not Same Column:</strong> A and B cannot be in the same vertical column.</span>
+          </div>
+        </div>
+
+        <h3 class="retro-section-title">Controls &amp; Shortcuts</h3>
+        <ul class="retro-help-list">
+          <li><strong>Left-click</strong> a mini-icon to <strong>confirm</strong> it (or eliminate when in Cross mode).</li>
+          <li><strong>Right-click</strong> a mini-icon to <strong>eliminate</strong> it as impossible.</li>
+          <li><strong>Click any clue</strong> to move it to/from the Holding Bin once you've used it.</li>
+          <li><strong>Keys:</strong> Ctrl/Cmd+Z Undo • Ctrl/Cmd+Shift+Z Redo • H Hint • C Check • M Mute.</li>
+        </ul>
+        <div class="retro-dialog-actions">
+          <button type="button" id="help-close" class="retro-btn retro-btn-primary">Got It</button>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

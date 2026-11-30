@@ -1,0 +1,204 @@
+/*
+ * Copyright 2026 Andre Cipriani Bandarra
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #1f242d;
+  font-family: 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: manipulation;
+}
+
+.retro-dialog {
+  border: 3px solid #d4c5a0;
+  background: #2b313c;
+  color: #f4eedc;
+  padding: 0;
+  max-width: 440px;
+  width: calc(100% - 32px);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+}
+
+.retro-dialog-wide {
+  max-width: 580px;
+}
+
+.retro-section-title {
+  margin: 6px 0 0;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #f5c969;
+  border-bottom: 1px solid #465063;
+  padding-bottom: 4px;
+}
+
+.clue-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.clue-legend-row {
+  display: grid;
+  grid-template-columns: 108px 1fr;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.86rem;
+  line-height: 1.38;
+  color: #e4e8f0;
+}
+
+.clue-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #e6dec9;
+  border: 2px solid #9b9076;
+  font-weight: 800;
+  font-size: 0.85rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.clue-badge-green {
+  color: #1f6e43;
+}
+
+.clue-badge-red {
+  color: #c93434;
+}
+
+.clue-badge-blue {
+  color: #1e5ba8;
+}
+
+.clue-badge-purple {
+  color: #7a49a5;
+}
+
+.clue-badge-dark {
+  color: #1e2430;
+}
+
+.retro-dialog::backdrop {
+  background: rgba(12, 15, 20, 0.72);
+}
+
+.retro-dialog-form {
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.retro-dialog-form h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  color: #f5c969;
+  letter-spacing: 0.02em;
+}
+
+.retro-dialog-desc {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: #d6dce6;
+}
+
+.retro-help-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.88rem;
+  line-height: 1.4;
+  color: #e4e8f0;
+}
+
+.retro-label {
+  font-size: 0.85rem;
+  color: #c9d2e0;
+  font-weight: 600;
+}
+
+#seed-input {
+  padding: 8px 10px;
+  font-size: 1rem;
+  border-radius: 4px;
+  border: 2px solid #596579;
+  background: #1a1f27;
+  color: #f4eedc;
+  outline: none;
+}
+
+#seed-input:focus {
+  border-color: #f5c969;
+}
+
+.retro-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.retro-btn {
+  padding: 7px 14px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  border-radius: 4px;
+  border: 2px solid #6b7688;
+  background: #3b4454;
+  color: #f4eedc;
+  cursor: pointer;
+}
+
+.retro-btn:hover {
+  background: #485366;
+}
+
+.retro-btn-primary {
+  border-color: #f5c969;
+  background: #c88d2c;
+  color: #191d24;
+}
+
+.retro-btn-primary:hover {
+  background: #dca13c;
+}

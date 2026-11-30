@@ -1,0 +1,205 @@
+[
+  {
+    "name": "Batch confirm and eliminate deductions",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Eliminate Apple from columns 1 and 6, and confirm Detective in column 2."
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "apply_board_moves",
+        "arguments": {
+          "moves": [
+            { "action": "eliminate", "item": "Apple", "column": 1 },
+            { "action": "eliminate", "item": "Apple", "column": 6 },
+            { "action": "confirm", "item": "Detective", "column": 2 }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "Filter clues mentioning an item then hide them",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Find all active clues mentioning the Detective and move them to the holding bin."
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "list_clues",
+        "arguments": {
+          "item": "Detective",
+          "status": "active"
+        },
+        "mockOutput": {
+          "page": 1,
+          "page_size": 10,
+          "total_count": 2,
+          "total_pages": 1,
+          "clues": [
+            {
+              "clue_id": 3,
+              "type": "next-to",
+              "orientation": "horizontal",
+              "hidden": false,
+              "text": "Detective is next to Red House"
+            },
+            {
+              "clue_id": 9,
+              "type": "same-col",
+              "orientation": "vertical",
+              "hidden": false,
+              "text": "Detective is in the same column as Apple"
+            }
+          ]
+        }
+      },
+      {
+        "functionName": "set_clues_visibility",
+        "arguments": {
+          "clue_ids": [3, 9],
+          "hidden": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "Check for mistakes without requesting a hint",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Did I make any mistakes on the board so far?"
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "check_mistakes",
+        "arguments": {}
+      }
+    ]
+  },
+  {
+    "name": "Explicit hint request",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "I am stuck. Can you give me one hint?"
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "request_hint",
+        "arguments": {}
+      }
+    ]
+  },
+  {
+    "name": "Load specific puzzle seed",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Load 5x5 puzzle number 1337."
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "start_puzzle",
+        "arguments": {
+          "action": "load_seed",
+          "size": 5,
+          "seed": 1337
+        }
+      }
+    ]
+  },
+  {
+    "name": "Mid-chain recovery when starting a new puzzle with unsaved progress",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Start a new 6x6 puzzle."
+      },
+      {
+        "role": "model",
+        "type": "functioncall",
+        "name": "start_puzzle",
+        "arguments": { "action": "new", "size": 6 }
+      },
+      {
+        "role": "user",
+        "type": "functionresponse",
+        "name": "start_puzzle",
+        "response": {
+          "result": {
+            "error": "Current puzzle has in-progress deductions.",
+            "code": "UNSAVED_PROGRESS",
+            "suggestion": "Ask the user whether to discard their current board progress, then call start_puzzle again with discard_progress: true.",
+            "retryable": true
+          }
+        }
+      },
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Yes, go ahead and discard my current board."
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "start_puzzle",
+        "arguments": {
+          "action": "new",
+          "size": 6,
+          "discard_progress": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "Mid-chain recovery when hint fails due to board mistakes",
+    "messages": [
+      {
+        "role": "user",
+        "type": "message",
+        "content": "Give me a hint, and if I made a mistake just undo my last move."
+      },
+      {
+        "role": "model",
+        "type": "functioncall",
+        "name": "request_hint",
+        "arguments": {}
+      },
+      {
+        "role": "user",
+        "type": "functionresponse",
+        "name": "request_hint",
+        "response": {
+          "result": {
+            "error": "Board has 1 incorrect elimination. Undo the mistake before requesting a hint.",
+            "code": "MISTAKES_PRESENT",
+            "retryable": true
+          }
+        }
+      }
+    ],
+    "expectedCall": [
+      {
+        "functionName": "step_history",
+        "arguments": {
+          "direction": "undo",
+          "steps": 1
+        }
+      }
+    ]
+  }
+]

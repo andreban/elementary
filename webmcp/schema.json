@@ -1,0 +1,291 @@
+{
+  "tools": [
+    {
+      "name": "get_game_state",
+      "description": "Reads the current Sherlock puzzle status, progress, best times, and optional board candidates. Use when answering questions about the current game, checking available categories and items, or inspecting a row before making moves.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "Optional category name (e.g. 'Faces', 'Fruits') to inspect its row candidates in detail"
+          },
+          "include_board": {
+            "type": "boolean",
+            "description": "Set true to include a compact summary of all rows on the board"
+          }
+        }
+      },
+      "outputSchema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "size": { "type": "integer", "enum": [4, 5, 6] },
+              "seed": { "type": "integer" },
+              "elapsed_seconds": { "type": "integer" },
+              "solved_cells": { "type": "integer" },
+              "total_cells": { "type": "integer" },
+              "hints_used": { "type": "integer" },
+              "won": { "type": "boolean" },
+              "can_undo": { "type": "boolean" },
+              "can_redo": { "type": "boolean" },
+              "active_clues": { "type": "integer" },
+              "hidden_clues": { "type": "integer" },
+              "categories": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": { "type": "string" },
+                    "items": { "type": "array", "items": { "type": "string" } }
+                  },
+                  "required": ["name", "items"]
+                }
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "category": { "type": "string" },
+                    "columns": { "type": "array", "items": { "type": "string" } }
+                  },
+                  "required": ["category", "columns"]
+                }
+              },
+              "best_times": { "type": "object" }
+            },
+            "required": [
+              "size",
+              "seed",
+              "elapsed_seconds",
+              "solved_cells",
+              "total_cells",
+              "hints_used",
+              "won",
+              "can_undo",
+              "can_redo",
+              "active_clues",
+              "hidden_clues",
+              "categories"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": { "type": "string" },
+              "code": { "type": "string" },
+              "retryable": { "type": "boolean" }
+            },
+            "required": ["error"]
+          }
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "list_clues",
+      "description": "Lists the current puzzle's visual clues with plain-English descriptions, optionally filtered by item, orientation, or holding-bin status. Use when reviewing clues or finding clues that mention a specific icon.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["active", "hidden", "all"],
+            "description": "Filter by active board clues, holding bin clues, or all clues (default: active)"
+          },
+          "orientation": {
+            "type": "string",
+            "enum": ["horizontal", "vertical", "all"],
+            "description": "Filter by horizontal row clues or vertical column clues (default: all)"
+          },
+          "item": {
+            "type": "string",
+            "description": "Optional item name to filter clues mentioning that icon (e.g. 'Apple', 'Detective')"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "1-based page number (default: 1)"
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12,
+            "description": "Clues per page, up to 12 (default: 10)"
+          }
+        }
+      },
+      "outputSchema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "page": { "type": "integer" },
+              "page_size": { "type": "integer" },
+              "total_count": { "type": "integer" },
+              "total_pages": { "type": "integer" },
+              "clues": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "clue_id": {
+                      "type": "integer",
+                      "description": "Clue identifier passed to set_clues_visibility"
+                    },
+                    "type": { "type": "string" },
+                    "orientation": { "type": "string", "enum": ["horizontal", "vertical"] },
+                    "hidden": { "type": "boolean" },
+                    "text": { "type": "string" }
+                  },
+                  "required": ["clue_id", "type", "orientation", "hidden", "text"]
+                }
+              }
+            },
+            "required": ["page", "page_size", "total_count", "total_pages", "clues"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": { "type": "string" },
+              "code": { "type": "string" },
+              "retryable": { "type": "boolean" }
+            },
+            "required": ["error"]
+          }
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "apply_board_moves",
+      "description": "Confirms or eliminates one or more item candidates in specific columns on the active puzzle board. Use when the user states deductions to apply to the board.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "moves": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 18,
+            "description": "Batch of confirm or eliminate moves to apply in order",
+            "items": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "enum": ["confirm", "eliminate"],
+                  "description": "Whether to confirm the icon in the column or cross it out"
+                },
+                "item": {
+                  "type": "string",
+                  "description": "Icon name as the user said it (e.g. 'Apple', 'Red House', '3', 'Letter B')"
+                },
+                "column": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 6,
+                  "description": "1-based column number on the board"
+                }
+              },
+              "required": ["action", "item", "column"]
+            }
+          }
+        },
+        "required": ["moves"]
+      }
+    },
+    {
+      "name": "set_clues_visibility",
+      "description": "Moves one or more clues into or out of the Holding Bin. Use when the user wants to hide finished clues or restore hidden clues.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "clue_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "integer", "minimum": 1 },
+            "description": "Clue IDs from list_clues to update"
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "True to move clues to the Holding Bin; false to restore them"
+          }
+        },
+        "required": ["clue_ids", "hidden"]
+      }
+    },
+    {
+      "name": "step_history",
+      "description": "Undoes or redoes recent board moves and clue visibility changes. Use when the user wants to revert a mistake or reapply undone actions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "direction": {
+            "type": "string",
+            "enum": ["undo", "redo"],
+            "description": "Whether to step backward (undo) or forward (redo)"
+          },
+          "steps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "description": "Number of history steps to apply (default: 1)"
+          }
+        },
+        "required": ["direction"]
+      }
+    },
+    {
+      "name": "check_mistakes",
+      "description": "Checks the active board for incorrect eliminations and highlights any mistaken cells without revealing the solution. Use when the user asks if they made a mistake.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "request_hint",
+      "description": "Finds and highlights one explainable pure-logic next step on the board. Use only when the user explicitly asks for a hint, as it increments the hint counter.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "start_puzzle",
+      "description": "Starts a new random puzzle, switches grid size, loads a specific puzzle seed, or restarts the current puzzle. Use when the user wants to begin or reset a game.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["new", "load_seed", "restart"],
+            "description": "Whether to start a random puzzle, load a seed number, or restart the current board"
+          },
+          "size": {
+            "type": "integer",
+            "enum": [4, 5, 6],
+            "description": "Optional grid size (4, 5, or 6); defaults to current size"
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999999,
+            "description": "Puzzle seed number (required when action is load_seed)"
+          },
+          "discard_progress": {
+            "type": "boolean",
+            "description": "Set true only after the user confirms discarding an in-progress board"
+          }
+        },
+        "required": ["action"]
+      }
+    }
+  ]
+}
