@@ -58,5 +58,34 @@ describe('GameState', () => {
     expect(restored.hiddenClueIds.has(firstClueId)).toBe(true);
     expect(restored.elapsedSeconds).toBe(45);
     expect(restored.board).toEqual(state.board);
+    expect(restored.canUndo).toBe(true);
+  });
+
+  it('restores eliminated items and un-confirms cells cleanly', () => {
+    const state = GameState.fromSeed(4, 555);
+    const wrongItem = (state.puzzle.solution[0]![0]! + 1) % 4;
+
+    // Eliminate and restore a single item
+    expect(state.eliminateItem(0, 0, wrongItem)).toBe(true);
+    expect(state.board[0]![0]! & (1 << wrongItem)).toBe(0);
+    expect(state.restoreItem(0, 0, wrongItem)).toBe(true);
+    expect(state.board[0]![0]! & (1 << wrongItem)).not.toBe(0);
+
+    // Confirm and un-confirm a cell
+    expect(state.confirmItem(0, 0, wrongItem)).toBe(true);
+    expect(singleBitValue(state.board[0]![0]!)).toBe(wrongItem);
+    expect(state.unconfirmCell(0, 0)).toBe(true);
+    expect(state.board[0]![0]).toBe(0b1111);
+    for (let c = 1; c < 4; c++) {
+      expect(state.board[0]![c]! & (1 << wrongItem)).not.toBe(0);
+    }
+
+    // Even when an entire row is confirmed (with swapped/wrong items),
+    // unconfirmCell must still reopen a confirmed cell
+    for (let c = 0; c < 4; c++) {
+      state.confirmItem(1, c, (c + 1) % 4);
+    }
+    expect(state.unconfirmCell(1, 0)).toBe(true);
+    expect(state.board[1]![0]).toBe(0b1111);
   });
 });

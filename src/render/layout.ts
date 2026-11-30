@@ -76,6 +76,8 @@ export interface GameLayout {
 export type HitTarget =
   | { readonly kind: 'button'; readonly id: ButtonId }
   | { readonly kind: 'mini-icon'; readonly row: number; readonly col: number; readonly item: number }
+  | { readonly kind: 'eliminated-slot'; readonly row: number; readonly col: number; readonly item: number }
+  | { readonly kind: 'confirmed-cell'; readonly row: number; readonly col: number }
   | { readonly kind: 'clue'; readonly clueId: number }
   | { readonly kind: 'none' };
 
@@ -430,16 +432,19 @@ export function hitTest(
     }
   }
 
-  // Board mini-icons (only for unsolved cells)
+  // Board cells (confirmed tiles, active mini-icons, and eliminated mini-slots)
   if (!state.won) {
     for (const cell of layout.cells) {
       if (!pointInRect(px, py, cell.rect)) continue;
       const mask = state.board[cell.row]![cell.col]!;
-      // If already confirmed (single bit), no mini-icon hit
-      if ((mask & (mask - 1)) === 0) return { kind: 'none' };
+      // Confirmed cell (single bit) -> right-click un-confirms
+      if ((mask & (mask - 1)) === 0) {
+        return { kind: 'confirmed-cell', row: cell.row, col: cell.col };
+      }
 
       for (const slot of cell.miniSlots) {
-        if ((mask & (1 << slot.item)) !== 0 && pointInRect(px, py, slot.rect)) {
+        if (!pointInRect(px, py, slot.rect)) continue;
+        if ((mask & (1 << slot.item)) !== 0) {
           return {
             kind: 'mini-icon',
             row: slot.row,
@@ -447,6 +452,12 @@ export function hitTest(
             item: slot.item,
           };
         }
+        return {
+          kind: 'eliminated-slot',
+          row: slot.row,
+          col: slot.col,
+          item: slot.item,
+        };
       }
       return { kind: 'none' };
     }

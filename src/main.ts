@@ -251,6 +251,24 @@ function init(): void {
       return;
     }
 
+    if (target.kind === 'eliminated-slot') {
+      if (ev.button === 2 && state.restoreItem(target.row, target.col, target.item)) {
+        sound.clueRestore();
+        persistState();
+        redraw();
+      }
+      return;
+    }
+
+    if (target.kind === 'confirmed-cell') {
+      if (ev.button === 2 && state.unconfirmCell(target.row, target.col)) {
+        sound.undo();
+        persistState();
+        redraw();
+      }
+      return;
+    }
+
     if (target.kind === 'mini-icon') {
       const wasWon = state.won;
       const shouldEliminate =
