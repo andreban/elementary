@@ -5,7 +5,13 @@ import type { GameState } from '../engine/gameState.ts';
 import { singleBitValue } from '../engine/solver.ts';
 import type { BestTimes, ClickMode, Clue } from '../engine/types.ts';
 import { drawIcon } from './icons.ts';
-import type { ButtonLayout, ClueCardLayout, GameLayout, HitTarget } from './layout.ts';
+import type {
+  ButtonLayout,
+  ClueCardLayout,
+  GameLayout,
+  HitTarget,
+  ZoomPopoverLayout,
+} from './layout.ts';
 import { drawBevelBox, drawRoundedRect, THEME } from './theme.ts';
 
 export function formatTime(totalSeconds: number): string {
@@ -38,16 +44,22 @@ export function renderGame(
 
   // Brand Title
   ctx.fillStyle = THEME.textGold;
-  ctx.font = 'bold 20px Georgia, serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('SHERLOCK', layout.toolbarRect.x + 14, layout.toolbarRect.y + layout.toolbarRect.h / 2 + 1);
-
-  // Toolbar Buttons (skip modal buttons here)
-  for (const btn of layout.buttons) {
-    if (btn.id === 'win-next' || btn.id === 'win-restart') continue;
-    const isHovered = hover.kind === 'button' && hover.id === btn.id;
-    drawButton(ctx, btn, isHovered);
+  if (layout.mode === 'desktop') {
+    ctx.font = 'bold 20px Georgia, serif';
+    ctx.fillText(
+      'SHERLOCK',
+      layout.toolbarRect.x + 14,
+      layout.toolbarRect.y + layout.toolbarRect.h / 2 + 1,
+    );
+  } else if (layout.mode === 'tablet') {
+    ctx.font = 'bold 18px Georgia, serif';
+    ctx.fillText('SHERLOCK', layout.toolbarRect.x + 12, layout.toolbarRect.y + 20);
+  } else {
+    const compact = layout.width < 360;
+    ctx.font = compact ? 'bold 16px Georgia, serif' : 'bold 18px Georgia, serif';
+    ctx.fillText('SHERLOCK', layout.toolbarRect.x + 10, layout.toolbarRect.y + 20);
   }
 
   // Timer & Best Time
@@ -68,11 +80,12 @@ export function renderGame(
 
   // Column headers
   ctx.fillStyle = THEME.textMuted;
-  ctx.font = 'bold 12px "Trebuchet MS", sans-serif';
+  ctx.font = layout.mode === 'mobile' ? 'bold 11px "Trebuchet MS", sans-serif' : 'bold 12px "Trebuchet MS", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   layout.colHeaderRects.forEach((hr, idx) => {
-    ctx.fillText(`COL ${idx + 1}`, hr.x + hr.w / 2, hr.y + hr.h / 2);
+    const label = hr.w < 54 ? `C${idx + 1}` : `COL ${idx + 1}`;
+    ctx.fillText(label, hr.x + hr.w / 2, hr.y + hr.h / 2);
   });
 
   // Board Cells
@@ -85,12 +98,16 @@ export function renderGame(
       state.activeHint !== null &&
       state.activeHint.targetRow === cell.row &&
       state.activeHint.targetCol === cell.col;
+    const isZoomHovered =
+      hover.kind === 'cell-zoom' && hover.row === cell.row && hover.col === cell.col;
 
     const bg = isMistake
       ? THEME.cellMistakeBg
       : confirmedItem >= 0
         ? THEME.cellConfirmedBg
-        : THEME.cellBg;
+        : isZoomHovered
+          ? THEME.cellHoverBg
+          : THEME.cellBg;
 
     drawBevelBox(
       ctx,
@@ -144,7 +161,14 @@ export function renderGame(
             ctx.setLineDash([3, 2]);
             ctx.strokeStyle = THEME.accentTeal;
             ctx.lineWidth = 1.5;
-            drawRoundedRect(ctx, slot.rect.x + 1, slot.rect.y + 1, slot.rect.w - 2, slot.rect.h - 2, 4);
+            drawRoundedRect(
+              ctx,
+              slot.rect.x + 1,
+              slot.rect.y + 1,
+              slot.rect.w - 2,
+              slot.rect.h - 2,
+              4,
+            );
             ctx.stroke();
             ctx.restore();
             drawIcon(ctx, slot.row, slot.item, ix, iy, size, true);
@@ -168,7 +192,14 @@ export function renderGame(
             state.activeHint!.kind === 'confirm'
               ? 'rgba(67, 184, 116, 0.35)'
               : 'rgba(217, 72, 72, 0.35)';
-          drawRoundedRect(ctx, slot.rect.x + 1, slot.rect.y + 1, slot.rect.w - 2, slot.rect.h - 2, 4);
+          drawRoundedRect(
+            ctx,
+            slot.rect.x + 1,
+            slot.rect.y + 1,
+            slot.rect.w - 2,
+            slot.rect.h - 2,
+            4,
+          );
           ctx.fill();
           ctx.strokeStyle =
             state.activeHint!.kind === 'confirm' ? THEME.accentGreen : THEME.accentRed;
@@ -179,7 +210,14 @@ export function renderGame(
             clickMode === 'confirm'
               ? 'rgba(58, 163, 154, 0.25)'
               : 'rgba(217, 72, 72, 0.22)';
-          drawRoundedRect(ctx, slot.rect.x + 1, slot.rect.y + 1, slot.rect.w - 2, slot.rect.h - 2, 4);
+          drawRoundedRect(
+            ctx,
+            slot.rect.x + 1,
+            slot.rect.y + 1,
+            slot.rect.w - 2,
+            slot.rect.h - 2,
+            4,
+          );
           ctx.fill();
           ctx.strokeStyle =
             clickMode === 'confirm' ? THEME.accentTeal : THEME.accentRed;
@@ -192,56 +230,135 @@ export function renderGame(
     }
   }
 
-  // 5. Vertical Clues Panel
-  drawBevelBox(
-    ctx,
-    layout.verticalPanelRect.x,
-    layout.verticalPanelRect.y,
-    layout.verticalPanelRect.w,
-    layout.verticalPanelRect.h,
-    THEME.bgPanel,
-  );
-  drawPanelTitle(ctx, layout.verticalPanelRect, 'COLUMN CLUES (VERTICAL)');
+  // 5. Clue Panels (Desktop/Tablet 3-panel vs. Mobile Tabbed Scrollable Panel)
+  if (layout.verticalPanelRect && layout.horizontalPanelRect && layout.binPanelRect) {
+    drawBevelBox(
+      ctx,
+      layout.verticalPanelRect.x,
+      layout.verticalPanelRect.y,
+      layout.verticalPanelRect.w,
+      layout.verticalPanelRect.h,
+      THEME.bgPanel,
+    );
+    drawPanelTitle(ctx, layout.verticalPanelRect, 'COLUMN CLUES (VERTICAL)');
 
-  // 6. Horizontal Clues Panel
-  drawBevelBox(
-    ctx,
-    layout.horizontalPanelRect.x,
-    layout.horizontalPanelRect.y,
-    layout.horizontalPanelRect.w,
-    layout.horizontalPanelRect.h,
-    THEME.bgPanel,
-  );
-  drawPanelTitle(ctx, layout.horizontalPanelRect, 'ROW CLUES (HORIZONTAL)');
+    drawBevelBox(
+      ctx,
+      layout.horizontalPanelRect.x,
+      layout.horizontalPanelRect.y,
+      layout.horizontalPanelRect.w,
+      layout.horizontalPanelRect.h,
+      THEME.bgPanel,
+    );
+    drawPanelTitle(ctx, layout.horizontalPanelRect, 'ROW CLUES (HORIZONTAL)');
 
-  // 7. Holding Bin Panel
-  drawBevelBox(
-    ctx,
-    layout.binPanelRect.x,
-    layout.binPanelRect.y,
-    layout.binPanelRect.w,
-    layout.binPanelRect.h,
-    THEME.bgPanelInset,
-    true,
-  );
-  const hiddenCount = state.hiddenClueIds.size;
-  drawPanelTitle(
-    ctx,
-    layout.binPanelRect,
-    `HOLDING BIN (${hiddenCount}) — CLICK CLUES TO HIDE / RESTORE`,
-  );
+    drawBevelBox(
+      ctx,
+      layout.binPanelRect.x,
+      layout.binPanelRect.y,
+      layout.binPanelRect.w,
+      layout.binPanelRect.h,
+      THEME.bgPanelInset,
+      true,
+    );
+    const hiddenCount = state.hiddenClueIds.size;
+    drawPanelTitle(
+      ctx,
+      layout.binPanelRect,
+      `HOLDING BIN (${hiddenCount}) — CLICK CLUES TO HIDE / RESTORE`,
+    );
 
-  // Render all Clue Cards
-  for (const card of layout.clueCards) {
-    const isHovered = hover.kind === 'clue' && hover.clueId === card.clue.id;
-    const isHintClue =
-      state.activeHint !== null && state.activeHint.clueId === card.clue.id;
-    drawClueCard(ctx, card, isHovered, isHintClue);
+    for (const card of layout.clueCards) {
+      const isHovered = hover.kind === 'clue' && hover.clueId === card.clue.id;
+      const isHintClue =
+        state.activeHint !== null && state.activeHint.clueId === card.clue.id;
+      drawClueCard(ctx, card, isHovered, isHintClue);
+    }
+  } else if (layout.cluePanelRect && layout.clueViewportRect) {
+    drawBevelBox(
+      ctx,
+      layout.cluePanelRect.x,
+      layout.cluePanelRect.y,
+      layout.cluePanelRect.w,
+      layout.cluePanelRect.h,
+      layout.activeTab === 'bin' ? THEME.bgPanelInset : THEME.bgPanel,
+      layout.activeTab === 'bin',
+    );
+
+    const vp = layout.clueViewportRect;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(vp.x, vp.y, vp.w, vp.h);
+    ctx.clip();
+
+    if (layout.clueCards.length === 0) {
+      ctx.fillStyle = THEME.textMuted;
+      ctx.font = '600 12px "Trebuchet MS", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const emptyMsg =
+        layout.activeTab === 'bin'
+          ? 'No hidden clues yet — tap any clue to move it here'
+          : 'All clues in this section are in the Holding Bin';
+      ctx.fillText(emptyMsg, vp.x + vp.w / 2, vp.y + vp.h / 2, vp.w - 16);
+    } else {
+      for (const card of layout.clueCards) {
+        if (card.rect.y + card.rect.h < vp.y || card.rect.y > vp.y + vp.h) continue;
+        const isHovered = hover.kind === 'clue' && hover.clueId === card.clue.id;
+        const isHintClue =
+          state.activeHint !== null && state.activeHint.clueId === card.clue.id;
+        drawClueCard(ctx, card, isHovered, isHintClue);
+      }
+    }
+    ctx.restore();
+
+    // Scrollbar indicator when scrollable
+    if (layout.clueMaxScrollY > 0) {
+      const trackX = vp.x + vp.w - 4;
+      const trackY = vp.y + 2;
+      const trackH = vp.h - 4;
+      const totalH = vp.h + layout.clueMaxScrollY;
+      const thumbH = Math.max(24, Math.floor((vp.h / totalH) * trackH));
+      const scrollRatio = layout.clueScrollY / layout.clueMaxScrollY;
+      const thumbY = trackY + Math.floor(scrollRatio * (trackH - thumbH));
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      drawRoundedRect(ctx, trackX, trackY, 4, trackH, 2);
+      ctx.fill();
+
+      ctx.fillStyle = THEME.textMuted;
+      drawRoundedRect(ctx, trackX, thumbY, 4, thumbH, 2);
+      ctx.fill();
+    }
+  }
+
+  // 6. Bottom Action Bar (Mobile)
+  if (layout.bottomBarRect) {
+    drawBevelBox(
+      ctx,
+      layout.bottomBarRect.x,
+      layout.bottomBarRect.y,
+      layout.bottomBarRect.w,
+      layout.bottomBarRect.h,
+      THEME.bgPanel,
+    );
+  }
+
+  // 7. Base Buttons (toolbar, tabs, bottom bar)
+  for (const btn of layout.buttons) {
+    if ((btn.layer ?? 'base') !== 'base') continue;
+    const isHovered = hover.kind === 'button' && hover.id === btn.id;
+    drawButton(ctx, btn, isHovered);
   }
 
   // 8. Win Modal Overlay
   if (state.won && layout.winModalRect) {
     drawWinOverlay(ctx, layout, state, hover);
+  }
+
+  // 9. Cell Zoom Popover Overlay
+  if (layout.zoomPopover) {
+    drawZoomPopover(ctx, layout, layout.zoomPopover, state, hover, clickMode);
   }
 }
 
@@ -254,7 +371,7 @@ function drawPanelTitle(
   ctx.font = 'bold 11px "Trebuchet MS", sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.fillText(title, rect.x + 10, rect.y + 7);
+  ctx.fillText(title, rect.x + 10, rect.y + 7, rect.w - 20);
 }
 
 function drawButton(
@@ -297,7 +414,12 @@ function drawButton(
   ctx.font = 'bold 12px "Trebuchet MS", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(btn.label, btn.rect.x + btn.rect.w / 2, btn.rect.y + btn.rect.h / 2 + 0.5);
+  ctx.fillText(
+    btn.label,
+    btn.rect.x + btn.rect.w / 2,
+    btn.rect.y + btn.rect.h / 2 + 0.5,
+    btn.rect.w - 8,
+  );
 }
 
 function drawTimer(
@@ -309,14 +431,15 @@ function drawTimer(
   const r = layout.timerRect;
   drawBevelBox(ctx, r.x, r.y, r.w, r.h, THEME.bgPanelInset, true);
 
+  const compact = r.w < 84;
   ctx.fillStyle = state.won ? THEME.accentGreen : THEME.textGold;
-  ctx.font = 'bold 15px "Courier New", monospace';
+  ctx.font = compact ? 'bold 13px "Courier New", monospace' : 'bold 15px "Courier New", monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
   const best = bestTimes[state.size];
   const label = formatTime(state.elapsedSeconds);
-  if (best !== undefined) {
+  if (best !== undefined && !compact) {
     ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 - 5);
     ctx.fillStyle = THEME.textMuted;
     ctx.font = '10px "Trebuchet MS", sans-serif';
@@ -335,7 +458,11 @@ function drawStatusBanner(
   drawBevelBox(ctx, r.x, r.y, r.w, r.h, THEME.bgPanelInset, true);
 
   let text =
-    'Left-click: Confirm (or Cross in Cross Mode)  •  Right-click: Eliminate  •  Click any clue to move it to the Holding Bin';
+    layout.mode === 'mobile'
+      ? layout.useCellZoom
+        ? 'Tap any cell to zoom & edit  •  Tap clues to hide/restore'
+        : 'Tap mini-icon to Pick/Cross  •  Tap clues to hide/restore'
+      : 'Left-click: Confirm (or Cross in Cross Mode)  •  Right-click: Eliminate  •  Click any clue to move it to the Holding Bin';
   let color: string = THEME.textMuted;
 
   if (state.statusMessage) {
@@ -347,10 +474,10 @@ function drawStatusBanner(
   }
 
   ctx.fillStyle = color;
-  ctx.font = '600 12px "Trebuchet MS", sans-serif';
+  ctx.font = layout.mode === 'mobile' ? '600 11px "Trebuchet MS", sans-serif' : '600 12px "Trebuchet MS", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, r.x + r.w / 2, r.y + r.h / 2 + 0.5, r.w - 20);
+  ctx.fillText(text, r.x + r.w / 2, r.y + r.h / 2 + 0.5, r.w - 16);
 }
 
 function drawClueCard(
@@ -519,6 +646,117 @@ function drawHorizontalClueContents(
   ctx.fillText(symbol, cx, cy);
 }
 
+function drawZoomPopover(
+  ctx: CanvasRenderingContext2D,
+  layout: GameLayout,
+  popover: ZoomPopoverLayout,
+  state: GameState,
+  hover: HitTarget,
+  clickMode: ClickMode,
+): void {
+  // Full-screen dim backdrop
+  ctx.fillStyle = 'rgba(12, 15, 22, 0.72)';
+  ctx.fillRect(0, 0, layout.width, layout.height);
+
+  const r = popover.rect;
+  drawBevelBox(ctx, r.x, r.y, r.w, r.h, THEME.bgPanel);
+  ctx.strokeStyle = THEME.textGold;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
+
+  // Header
+  ctx.fillStyle = THEME.textGold;
+  ctx.font = 'bold 14px "Trebuchet MS", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`ROW ${popover.row + 1} • COL ${popover.col + 1}`, r.x + 14, r.y + 21);
+
+  if (popover.confirmedItem >= 0) {
+    const iconSize = 68;
+    const ix = r.x + (r.w - iconSize) / 2;
+    const iy = r.y + 48;
+    drawBevelBox(
+      ctx,
+      ix - 8,
+      iy - 8,
+      iconSize + 16,
+      iconSize + 16,
+      THEME.cellConfirmedBg,
+      false,
+      THEME.cellBorderLight,
+      THEME.cellBorderDark,
+    );
+    drawIcon(ctx, popover.row, popover.confirmedItem, ix, iy, iconSize);
+  } else {
+    const isHintCell =
+      state.activeHint !== null &&
+      state.activeHint.targetRow === popover.row &&
+      state.activeHint.targetCol === popover.col;
+
+    for (const slot of popover.slots) {
+      const isHovered =
+        hover.kind === 'zoom-slot' &&
+        hover.row === slot.row &&
+        hover.col === slot.col &&
+        hover.item === slot.item;
+      const isHintItem =
+        isHintCell && state.activeHint !== null && state.activeHint.targetItem === slot.item;
+
+      if (slot.eliminated) {
+        drawBevelBox(ctx, slot.rect.x, slot.rect.y, slot.rect.w, slot.rect.h, THEME.bgPanelInset, true);
+        ctx.save();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = isHovered ? THEME.accentTeal : '#596579';
+        ctx.lineWidth = 1.5;
+        drawRoundedRect(ctx, slot.rect.x + 3, slot.rect.y + 3, slot.rect.w - 6, slot.rect.h - 6, 4);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        const bg = isHovered ? THEME.cellHoverBg : THEME.cellBg;
+        drawBevelBox(
+          ctx,
+          slot.rect.x,
+          slot.rect.y,
+          slot.rect.w,
+          slot.rect.h,
+          bg,
+          false,
+          THEME.cellBorderLight,
+          THEME.cellBorderDark,
+        );
+        if (isHintItem) {
+          ctx.strokeStyle =
+            state.activeHint!.kind === 'confirm' ? THEME.accentGreen : THEME.accentRed;
+          ctx.lineWidth = 3;
+          ctx.strokeRect(slot.rect.x + 2, slot.rect.y + 2, slot.rect.w - 4, slot.rect.h - 4);
+        } else if (isHovered) {
+          ctx.strokeStyle = clickMode === 'confirm' ? THEME.accentTeal : THEME.accentRed;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(slot.rect.x + 2, slot.rect.y + 2, slot.rect.w - 4, slot.rect.h - 4);
+        }
+      }
+
+      const iconPad = 8;
+      const iconSize = Math.min(slot.rect.w, slot.rect.h) - iconPad * 2;
+      drawIcon(
+        ctx,
+        slot.row,
+        slot.item,
+        slot.rect.x + (slot.rect.w - iconSize) / 2,
+        slot.rect.y + (slot.rect.h - iconSize) / 2,
+        iconSize,
+        slot.eliminated,
+      );
+    }
+  }
+
+  for (const btn of layout.buttons) {
+    if (btn.layer !== 'zoom') continue;
+    const isHovered = hover.kind === 'button' && hover.id === btn.id;
+    drawButton(ctx, btn, isHovered);
+  }
+}
+
 function drawWinOverlay(
   ctx: CanvasRenderingContext2D,
   layout: GameLayout,
@@ -555,6 +793,7 @@ function drawWinOverlay(
     `${state.size}×${state.size} Puzzle #${state.puzzle.seed}  •  Time ${formatTime(state.elapsedSeconds)}`,
     cx,
     modal.y + 64,
+    modal.w - 24,
   );
 
   ctx.fillStyle = THEME.textMuted;
@@ -568,7 +807,7 @@ function drawWinOverlay(
   );
 
   for (const btn of layout.buttons) {
-    if (btn.id !== 'win-next' && btn.id !== 'win-restart') continue;
+    if (btn.layer !== 'win') continue;
     const isHovered = hover.kind === 'button' && hover.id === btn.id;
     drawButton(ctx, btn, isHovered);
   }

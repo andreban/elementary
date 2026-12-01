@@ -8,7 +8,9 @@ import type { BestTimes, ClickMode, GridSize } from './engine/types.ts';
 import {
   computeLayout,
   hitTest,
+  pointInRect,
   type ButtonId,
+  type ClueTab,
   type GameLayout,
   type HitTarget,
 } from './render/layout.ts';
@@ -54,21 +56,32 @@ function init(): void {
     ? GameState.deserialize(saved)
     : GameState.fromSeed(prefs.lastSize, randomSeed());
 
+  const uiState: {
+    activeTab: ClueTab;
+    clueScrollY: number;
+    zoomedCell: { row: number; col: number } | null;
+  } = {
+    activeTab: 'horizontal',
+    clueScrollY: 0,
+    zoomedCell: null,
+  };
+
   let hover: HitTarget = { kind: 'none' };
-  let viewportW = window.innerWidth;
-  let viewportH = window.innerHeight;
+  let viewportW = canvasEl.clientWidth || window.innerWidth;
+  let viewportH = canvasEl.clientHeight || window.innerHeight;
   let layout: GameLayout = computeLayout(
     viewportW,
     viewportH,
     state,
     prefs.clickMode,
     sound.isMuted(),
+    uiState,
   );
 
   function resize(): void {
     const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
-    viewportW = window.innerWidth;
-    viewportH = window.innerHeight;
+    viewportW = canvasEl.clientWidth || window.innerWidth;
+    viewportH = canvasEl.clientHeight || window.innerHeight;
     canvasEl.width = Math.floor(viewportW * dpr);
     canvasEl.height = Math.floor(viewportH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -82,7 +95,12 @@ function init(): void {
       state,
       prefs.clickMode,
       sound.isMuted(),
+      uiState,
     );
+    uiState.clueScrollY = layout.clueScrollY;
+    if (!layout.useCellZoom && uiState.zoomedCell !== null) {
+      uiState.zoomedCell = null;
+    }
     renderGame(ctx, layout, state, hover, prefs.clickMode, bestTimes);
   }
 
@@ -95,12 +113,15 @@ function init(): void {
     savePrefs(prefs);
     state = GameState.fromSeed(size, normalizeSeed(seed));
     hover = { kind: 'none' };
+    uiState.zoomedCell = null;
+    uiState.clueScrollY = 0;
     persistState();
     redraw();
   }
 
   function handleWinTransition(wasWon: boolean): void {
     if (!wasWon && state.won) {
+      uiState.zoomedCell = null;
       bestTimes = recordBestTime(state.size, state.elapsedSeconds);
       sound.victory();
     }
@@ -134,6 +155,7 @@ function init(): void {
         if (seedDialog && seedInput) {
           seedInput.value = String(state.puzzle.seed);
           seedDialog.showModal();
+          seedInput.focus();
           seedInput.select();
         }
         break;
@@ -146,6 +168,22 @@ function init(): void {
         redraw();
         break;
       }
+      case 'mode-confirm':
+        if (prefs.clickMode !== 'confirm') {
+          prefs.clickMode = 'confirm';
+          savePrefs(prefs);
+          sound.uiClick();
+          redraw();
+        }
+        break;
+      case 'mode-eliminate':
+        if (prefs.clickMode !== 'eliminate') {
+          prefs.clickMode = 'eliminate';
+          savePrefs(prefs);
+          sound.uiClick();
+          redraw();
+        }
+        break;
       case 'undo':
         if (state.undo()) {
           sound.undo();
@@ -164,6 +202,17 @@ function init(): void {
         const hint = state.requestHint();
         if (hint) {
           sound.hint();
+          if (layout.mode === 'mobile' && hint.clueId !== null) {
+            if (state.hiddenClueIds.has(hint.clueId)) {
+              uiState.activeTab = 'bin';
+            } else {
+              const clue = state.puzzle.clues.find((c) => c.id === hint.clueId);
+              if (clue) {
+                uiState.activeTab = clue.orientation;
+              }
+            }
+            uiState.clueScrollY = 0;
+          }
         } else {
           sound.error();
         }
@@ -194,10 +243,49 @@ function init(): void {
           helpDialog.showModal();
         }
         break;
+      case 'tab-horizontal':
+        if (uiState.activeTab !== 'horizontal') {
+          sound.uiClick();
+          uiState.activeTab = 'horizontal';
+          uiState.clueScrollY = 0;
+          redraw();
+        }
+        break;
+      case 'tab-vertical':
+        if (uiState.activeTab !== 'vertical') {
+          sound.uiClick();
+          uiState.activeTab = 'vertical';
+          uiState.clueScrollY = 0;
+          redraw();
+        }
+        break;
+      case 'tab-bin':
+        if (uiState.activeTab !== 'bin') {
+          sound.uiClick();
+          uiState.activeTab = 'bin';
+          uiState.clueScrollY = 0;
+          redraw();
+        }
+        break;
+      case 'zoom-close':
+        sound.uiClick();
+        uiState.zoomedCell = null;
+        redraw();
+        break;
+      case 'zoom-unconfirm':
+        if (uiState.zoomedCell) {
+          const { row, col } = uiState.zoomedCell;
+          if (state.unconfirmCell(row, col)) {
+            sound.undo();
+            persistState();
+            redraw();
+          }
+        }
+        break;
     }
   }
 
-  function getCanvasCoords(ev: MouseEvent): { x: number; y: number } {
+  function getCanvasCoords(ev: { clientX: number; clientY: number }): { x: number; y: number } {
     const rect = canvasEl.getBoundingClientRect();
     return {
       x: ev.clientX - rect.left,
@@ -205,37 +293,72 @@ function init(): void {
     };
   }
 
-  canvasEl.addEventListener('mousemove', (ev) => {
-    const { x, y } = getCanvasCoords(ev);
-    const nextHover = hitTest(layout, state, x, y);
-    const changed = JSON.stringify(nextHover) !== JSON.stringify(hover);
-    hover = nextHover;
-    canvasEl.style.cursor = nextHover.kind === 'none' ? 'default' : 'pointer';
-    if (changed) {
-      redraw();
-    }
-  });
-
-  canvasEl.addEventListener('mouseleave', () => {
-    if (hover.kind !== 'none') {
-      hover = { kind: 'none' };
-      canvasEl.style.cursor = 'default';
-      redraw();
-    }
-  });
-
-  canvasEl.addEventListener('contextmenu', (ev) => {
-    ev.preventDefault();
-  });
-
-  canvasEl.addEventListener('mousedown', (ev) => {
-    if (ev.button !== 0 && ev.button !== 2) return;
-    const { x, y } = getCanvasCoords(ev);
+  function handleActionAt(
+    x: number,
+    y: number,
+    button: number,
+    isTouchLike: boolean,
+  ): void {
     const target = hitTest(layout, state, x, y);
 
+    if (target.kind === 'overlay-backdrop') {
+      if (uiState.zoomedCell !== null) {
+        sound.uiClick();
+        uiState.zoomedCell = null;
+        redraw();
+      }
+      return;
+    }
+
     if (target.kind === 'button') {
-      if (ev.button === 0) {
+      if (button === 0) {
         handleButton(target.id);
+      }
+      return;
+    }
+
+    if (target.kind === 'cell-zoom') {
+      if (button === 0) {
+        sound.uiClick();
+        uiState.zoomedCell = { row: target.row, col: target.col };
+        redraw();
+      }
+      return;
+    }
+
+    if (target.kind === 'zoom-slot') {
+      if (target.eliminated) {
+        if (state.restoreItem(target.row, target.col, target.item)) {
+          sound.clueRestore();
+          persistState();
+          redraw();
+        }
+        return;
+      }
+
+      const wasWon = state.won;
+      const shouldEliminate =
+        button === 2 || (button === 0 && prefs.clickMode === 'eliminate');
+
+      if (shouldEliminate) {
+        if (state.eliminateItem(target.row, target.col, target.item)) {
+          sound.eliminate();
+          const remainingMask = state.board[target.row]![target.col]!;
+          if (remainingMask > 0 && (remainingMask & (remainingMask - 1)) === 0) {
+            uiState.zoomedCell = null;
+          }
+          handleWinTransition(wasWon);
+          persistState();
+          redraw();
+        }
+      } else {
+        if (state.confirmItem(target.row, target.col, target.item)) {
+          sound.confirm();
+          uiState.zoomedCell = null;
+          handleWinTransition(wasWon);
+          persistState();
+          redraw();
+        }
       }
       return;
     }
@@ -252,7 +375,9 @@ function init(): void {
     }
 
     if (target.kind === 'eliminated-slot') {
-      if (ev.button === 2 && state.restoreItem(target.row, target.col, target.item)) {
+      const allowRestore =
+        button === 2 || (button === 0 && (isTouchLike || layout.mode === 'mobile'));
+      if (allowRestore && state.restoreItem(target.row, target.col, target.item)) {
         sound.clueRestore();
         persistState();
         redraw();
@@ -261,7 +386,12 @@ function init(): void {
     }
 
     if (target.kind === 'confirmed-cell') {
-      if (ev.button === 2 && state.unconfirmCell(target.row, target.col)) {
+      const allowUnconfirm =
+        button === 2 ||
+        (button === 0 &&
+          (isTouchLike || layout.mode === 'mobile') &&
+          prefs.clickMode === 'eliminate');
+      if (allowUnconfirm && state.unconfirmCell(target.row, target.col)) {
         sound.undo();
         persistState();
         redraw();
@@ -272,7 +402,7 @@ function init(): void {
     if (target.kind === 'mini-icon') {
       const wasWon = state.won;
       const shouldEliminate =
-        ev.button === 2 || (ev.button === 0 && prefs.clickMode === 'eliminate');
+        button === 2 || (button === 0 && prefs.clickMode === 'eliminate');
 
       if (shouldEliminate) {
         if (state.eliminateItem(target.row, target.col, target.item)) {
@@ -290,11 +420,146 @@ function init(): void {
         }
       }
     }
+  }
+
+  let activePointer: {
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startScrollY: number;
+    scrollableClues: boolean;
+    moved: boolean;
+    button: number;
+    isTouchLike: boolean;
+  } | null = null;
+
+  canvasEl.addEventListener('pointermove', (ev) => {
+    const { x, y } = getCanvasCoords(ev);
+
+    if (activePointer && activePointer.pointerId === ev.pointerId) {
+      const dx = x - activePointer.startX;
+      const dy = y - activePointer.startY;
+      const threshold = activePointer.scrollableClues ? 8 : 14;
+      if (!activePointer.moved && (Math.abs(dx) > threshold || Math.abs(dy) > threshold)) {
+        activePointer.moved = true;
+      }
+      if (activePointer.moved && activePointer.scrollableClues) {
+        uiState.clueScrollY = Math.max(
+          0,
+          Math.min(layout.clueMaxScrollY, activePointer.startScrollY - dy),
+        );
+        redraw();
+      }
+      return;
+    }
+
+    if (ev.pointerType !== 'mouse') return;
+
+    const nextHover = hitTest(layout, state, x, y);
+    const changed = JSON.stringify(nextHover) !== JSON.stringify(hover);
+    hover = nextHover;
+    canvasEl.style.cursor =
+      nextHover.kind === 'none' || nextHover.kind === 'overlay-backdrop'
+        ? 'default'
+        : 'pointer';
+    if (changed) {
+      redraw();
+    }
   });
+
+  canvasEl.addEventListener('pointerleave', () => {
+    if (hover.kind !== 'none') {
+      hover = { kind: 'none' };
+      canvasEl.style.cursor = 'default';
+      redraw();
+    }
+  });
+
+  canvasEl.addEventListener('contextmenu', (ev) => {
+    ev.preventDefault();
+  });
+
+  canvasEl.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0 && ev.button !== 2) return;
+    const { x, y } = getCanvasCoords(ev);
+    const isTouchLike = ev.pointerType !== 'mouse';
+
+    const scrollableClues =
+      ev.button === 0 &&
+      !layout.zoomPopover &&
+      !layout.winModalRect &&
+      layout.clueViewportRect !== null &&
+      layout.clueMaxScrollY > 0 &&
+      pointInRect(x, y, layout.clueViewportRect);
+
+    // Defer touch taps (and clue-scroll gestures) until pointerup so lifting a finger
+    // never dismisses a newly opened modal/keyboard or triggers accidental taps while scrolling.
+    if (isTouchLike || scrollableClues) {
+      activePointer = {
+        pointerId: ev.pointerId,
+        startX: x,
+        startY: y,
+        startScrollY: uiState.clueScrollY,
+        scrollableClues,
+        moved: false,
+        button: ev.button,
+        isTouchLike,
+      };
+      try {
+        canvasEl.setPointerCapture(ev.pointerId);
+      } catch {
+        // Ignore if capture is unavailable
+      }
+      return;
+    }
+
+    handleActionAt(x, y, ev.button, false);
+  });
+
+  canvasEl.addEventListener('pointerup', (ev) => {
+    if (!activePointer || activePointer.pointerId !== ev.pointerId) return;
+    const gesture = activePointer;
+    activePointer = null;
+    if (!gesture.moved) {
+      const { x, y } = getCanvasCoords(ev);
+      handleActionAt(x, y, gesture.button, gesture.isTouchLike);
+    }
+  });
+
+  canvasEl.addEventListener('pointercancel', (ev) => {
+    if (activePointer && activePointer.pointerId === ev.pointerId) {
+      activePointer = null;
+    }
+  });
+
+  canvasEl.addEventListener(
+    'wheel',
+    (ev) => {
+      if (!layout.clueViewportRect || layout.clueMaxScrollY <= 0) return;
+      if (layout.zoomPopover) return;
+      const { x, y } = getCanvasCoords(ev);
+      if (!pointInRect(x, y, layout.clueViewportRect)) return;
+      ev.preventDefault();
+      uiState.clueScrollY = Math.max(
+        0,
+        Math.min(layout.clueMaxScrollY, uiState.clueScrollY + ev.deltaY * 0.6),
+      );
+      redraw();
+    },
+    { passive: false },
+  );
 
   // Keyboard shortcuts
   window.addEventListener('keydown', (ev) => {
     if (seedDialog?.open || helpDialog?.open) return;
+
+    if (ev.key === 'Escape') {
+      if (uiState.zoomedCell !== null) {
+        uiState.zoomedCell = null;
+        redraw();
+      }
+      return;
+    }
 
     const meta = ev.metaKey || ev.ctrlKey;
     if (meta && ev.key.toLowerCase() === 'z') {
@@ -332,6 +597,7 @@ function init(): void {
 
   // Seed dialog handlers
   if (seedForm && seedInput && seedDialog) {
+    let seedBackdropDown = false;
     seedForm.addEventListener('submit', (ev) => {
       ev.preventDefault();
       const parsed = Number.parseInt(seedInput.value, 10);
@@ -341,8 +607,12 @@ function init(): void {
         seedDialog.close();
       }
     });
+    seedDialog.addEventListener('pointerdown', (ev) => {
+      seedBackdropDown = ev.target === seedDialog;
+    });
     seedDialog.addEventListener('click', (ev) => {
-      if (ev.target === seedDialog) seedDialog.close();
+      if (seedBackdropDown && ev.target === seedDialog) seedDialog.close();
+      seedBackdropDown = false;
     });
   }
   if (seedCancel && seedDialog) {
@@ -353,11 +623,16 @@ function init(): void {
 
   // Help dialog handler
   if (helpClose && helpDialog) {
+    let helpBackdropDown = false;
     helpClose.addEventListener('click', () => {
       helpDialog.close();
     });
+    helpDialog.addEventListener('pointerdown', (ev) => {
+      helpBackdropDown = ev.target === helpDialog;
+    });
     helpDialog.addEventListener('click', (ev) => {
-      if (ev.target === helpDialog) helpDialog.close();
+      if (helpBackdropDown && ev.target === helpDialog) helpDialog.close();
+      helpBackdropDown = false;
     });
   }
 
@@ -393,6 +668,7 @@ function init(): void {
   window.addEventListener('pagehide', cleanupWebMcp, { once: true });
 
   window.addEventListener('resize', resize);
+  window.visualViewport?.addEventListener('resize', resize);
   resize();
 }
 
