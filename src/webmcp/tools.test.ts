@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { GameState } from '../engine/gameState.ts';
 import type { BestTimes, GridSize } from '../engine/types.ts';
-import { registerSherlockWebMcpTools, type SherlockWebMcpHost } from './tools.ts';
+import { registerElementaryWebMcpTools, type ElementaryWebMcpHost } from './tools.ts';
 
 interface CapturedRegistration {
   tool: WebMCP.ModelContextTool;
@@ -15,14 +15,14 @@ describe('WebMCP tools', () => {
   let captured: Map<string, CapturedRegistration>;
   let state: GameState;
   let bestTimes: BestTimes;
-  let syncSpy: Mock<SherlockWebMcpHost['syncUi']>;
+  let syncSpy: Mock<ElementaryWebMcpHost['syncUi']>;
   let cleanup: () => void;
 
   beforeEach(() => {
     captured = new Map();
     state = GameState.fromSeed(6, 4242);
     bestTimes = { 4: 48, 6: 310 };
-    syncSpy = vi.fn<SherlockWebMcpHost['syncUi']>();
+    syncSpy = vi.fn<ElementaryWebMcpHost['syncUi']>();
 
     const mockModelContext = {
       registerTool: vi.fn(
@@ -37,7 +37,7 @@ describe('WebMCP tools', () => {
 
     vi.stubGlobal('document', { modelContext: mockModelContext });
 
-    const host: SherlockWebMcpHost = {
+    const host: ElementaryWebMcpHost = {
       getState: () => state,
       getBestTimes: () => bestTimes,
       startNewPuzzle: (size: GridSize, seed: number) => {
@@ -47,7 +47,7 @@ describe('WebMCP tools', () => {
       syncUi: syncSpy,
     };
 
-    cleanup = registerSherlockWebMcpTools(host);
+    cleanup = registerElementaryWebMcpTools(host);
   });
 
   afterEach(() => {

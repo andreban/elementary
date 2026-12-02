@@ -551,7 +551,7 @@ function computeDesktopLayout(
   const buttons: ButtonLayout[] = [];
   const btnH = 30;
   const btnY = toolbarRect.y + Math.floor((toolbarH - btnH) / 2);
-  let curX = toolbarRect.x + 154; // Reserve left space for SHERLOCK logo
+  let curX = toolbarRect.x + 178; // Reserve left space for ELEMENTARY logo
 
   const addBtn = (
     id: ButtonId,
@@ -885,7 +885,7 @@ function computeMobileLayout(
   const row2H = 28;
   const row2Y = toolbarRect.y + 38;
 
-  // Top bar Row 1: SHERLOCK (left), Timer + SFX + ? (right)
+  // Top bar Row 1: ELEMENTARY (left), Timer + SFX + ? (right)
   const helpBtnW = 32;
   const muteBtnW = width < 360 ? 48 : 56;
   const timerW = width < 360 ? 64 : 72;

@@ -2,7 +2,7 @@
   "tools": [
     {
       "name": "get_game_state",
-      "description": "Reads the current Sherlock puzzle status, progress, best times, and optional board candidates. Use when answering questions about the current game, checking available categories and items, or inspecting a row before making moves.",
+      "description": "Reads the current Elementary puzzle status, progress, best times, and optional board candidates. Use when answering questions about the current game, checking available categories and items, or inspecting a row before making moves.",
       "inputSchema": {
         "type": "object",
         "properties": {

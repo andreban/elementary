@@ -24,7 +24,7 @@ import {
   savePrefs,
   type UserPrefs,
 } from './storage/persistence.ts';
-import { registerSherlockWebMcpTools } from './webmcp/tools.ts';
+import { registerElementaryWebMcpTools } from './webmcp/tools.ts';
 
 function randomSeed(): number {
   return Math.floor(Math.random() * 999999) + 1;
@@ -649,7 +649,7 @@ function init(): void {
   }, 1000);
 
   // Register WebMCP tools on document.modelContext (if supported by the browser)
-  const cleanupWebMcp = registerSherlockWebMcpTools({
+  const cleanupWebMcp = registerElementaryWebMcpTools({
     getState: () => state,
     getBestTimes: () => bestTimes,
     startNewPuzzle: (size, seed) => startNewGame(size, seed),
