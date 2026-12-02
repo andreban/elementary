@@ -8,7 +8,7 @@ import type { GameState } from '../engine/gameState.ts';
 import { fullMask, singleBitValue } from '../engine/solver.ts';
 import type { BestTimes, Clue, GridSize, ItemRef } from '../engine/types.ts';
 
-export interface SherlockWebMcpHost {
+export interface ElementaryWebMcpHost {
   getState(): GameState;
   getBestTimes(): BestTimes;
   startNewPuzzle(size: GridSize, seed: number): void;
@@ -127,10 +127,10 @@ function clueMentionsItem(clue: Clue, ref: ItemRef): boolean {
 }
 
 /**
- * Registers all Sherlock WebMCP tools on `document.modelContext` using an
+ * Registers all Elementary WebMCP tools on `document.modelContext` using an
  * AbortController for clean teardown. Returns a cleanup function.
  */
-export function registerSherlockWebMcpTools(host: SherlockWebMcpHost): () => void {
+export function registerElementaryWebMcpTools(host: ElementaryWebMcpHost): () => void {
   if (
     typeof document === 'undefined' ||
     !('modelContext' in document) ||
@@ -150,7 +150,7 @@ export function registerSherlockWebMcpTools(host: SherlockWebMcpHost): () => voi
     {
       name: 'get_game_state',
       description:
-        'Reads the current Sherlock puzzle status, progress, best times, and optional board candidates. Use when answering questions about the current game, checking available categories and items, or inspecting a row before making moves.',
+        'Reads the current Elementary puzzle status, progress, best times, and optional board candidates. Use when answering questions about the current game, checking available categories and items, or inspecting a row before making moves.',
       inputSchema: {
         type: 'object',
         properties: {

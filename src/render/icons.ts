@@ -4,7 +4,7 @@
 import { drawRoundedRect } from './theme.ts';
 
 /**
- * Draws any of the 36 classic Sherlock icons (6 categories x 6 items)
+ * Draws any of the 36 classic logic-grid icons (6 categories x 6 items)
  * inside a square box (x, y, size, size).
  */
 export function drawIcon(

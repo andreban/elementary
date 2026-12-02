@@ -146,7 +146,7 @@ function buildBalancedClueQueue(allClues: Clue[], rng: SeededRng): Clue[] {
     rng.shuffle(list);
   }
 
-  // Round-robin weighted draw across clue types for a classic Sherlock mix
+  // Round-robin weighted draw across clue types for a classic logic-grid mix
   const weights: { type: Clue['type']; quota: number }[] = [
     { type: 'same-col', quota: 3 },
     { type: 'next-to', quota: 3 },
@@ -183,7 +183,7 @@ export function normalizeSeed(seed: number): number {
 }
 
 /**
- * Generates a deterministic, guaranteed pure-logic solvable Sherlock puzzle
+ * Generates a deterministic, guaranteed pure-logic solvable Elementary puzzle
  * for the given grid size and seed, with redundant clues pruned.
  */
 export function generatePuzzle(size: GridSize, rawSeed: number): Puzzle {

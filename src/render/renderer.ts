@@ -49,17 +49,17 @@ export function renderGame(
   if (layout.mode === 'desktop') {
     ctx.font = 'bold 20px Georgia, serif';
     ctx.fillText(
-      'SHERLOCK',
+      'ELEMENTARY',
       layout.toolbarRect.x + 14,
       layout.toolbarRect.y + layout.toolbarRect.h / 2 + 1,
     );
   } else if (layout.mode === 'tablet') {
     ctx.font = 'bold 18px Georgia, serif';
-    ctx.fillText('SHERLOCK', layout.toolbarRect.x + 12, layout.toolbarRect.y + 20);
+    ctx.fillText('ELEMENTARY', layout.toolbarRect.x + 12, layout.toolbarRect.y + 20);
   } else {
     const compact = layout.width < 360;
     ctx.font = compact ? 'bold 16px Georgia, serif' : 'bold 18px Georgia, serif';
-    ctx.fillText('SHERLOCK', layout.toolbarRect.x + 10, layout.toolbarRect.y + 20);
+    ctx.fillText('ELEMENTARY', layout.toolbarRect.x + 10, layout.toolbarRect.y + 20);
   }
 
   // Timer & Best Time

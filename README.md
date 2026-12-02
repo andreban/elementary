@@ -1,6 +1,6 @@
-# Sherlock: The Game of Logic
+# Elementary
 
-A web recreation of the classic 1990s visual logic puzzle game *Sherlock: The Game of Logic* (inspired by Everett Kaser Software), built with **Vite**, **TypeScript**, **HTML5 Canvas 2D**, **Web Audio API** chiptune SFX, and **WebMCP** tools for in-browser AI agents.
+A visual logic-grid deduction puzzle game inspired by classic 1990s logic puzzles, built with **Vite**, **TypeScript**, **HTML5 Canvas 2D**, **Web Audio API** chiptune SFX, and **WebMCP** tools for in-browser AI agents.
 
 ## Features
 

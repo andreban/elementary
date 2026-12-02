@@ -4,9 +4,9 @@
 import type { HistoryEntry, SerializedGameState } from '../engine/gameState.ts';
 import type { BestTimes, ClickMode, GridSize } from '../engine/types.ts';
 
-const STATE_KEY = 'sherlock_v1_state';
-const PREFS_KEY = 'sherlock_v1_prefs';
-const STATS_KEY = 'sherlock_v1_stats';
+const STATE_KEY = 'elementary_v1_state';
+const PREFS_KEY = 'elementary_v1_prefs';
+const STATS_KEY = 'elementary_v1_stats';
 
 export interface UserPrefs {
   muted: boolean;
