@@ -266,6 +266,7 @@ export class OnboardingController {
       primaryLabel: string | null = null,
       secondaryLabel: string | null = null,
       showExit = true,
+      nudgeMessage: string | null = this.nudgeMessage,
     ): OnboardingStepView => ({
       stepNumber,
       totalSteps: 5,
@@ -274,7 +275,7 @@ export class OnboardingController {
       primaryLabel,
       secondaryLabel,
       showExit,
-      nudgeMessage: stepNumber === 5 && this.step === 'complete' ? null : this.nudgeMessage,
+      nudgeMessage,
     });
 
     switch (this.step) {
@@ -327,6 +328,12 @@ export class OnboardingController {
         );
       case 'complete': {
         const hasSnapshot = this.mode === 'replay' && this.replaySnapshot !== null;
+        const completeNudge =
+          this.nudgeMessage !== null
+            ? hasSnapshot
+              ? 'Click Return to Previous Game or Play This 4x4 Board to continue.'
+              : 'Click Start Playing to continue on this board.'
+            : null;
         return buildView(
           5,
           'Tutorial Complete',
@@ -336,6 +343,7 @@ export class OnboardingController {
           hasSnapshot ? 'Return to Previous Game' : 'Start Playing',
           hasSnapshot ? 'Play This 4x4 Board' : null,
           false,
+          completeNudge,
         );
       }
     }
@@ -349,7 +357,7 @@ export class OnboardingController {
 
   exit(): { readonly restoreSnapshot: ReplaySnapshot | null; readonly nextStatus: OnboardingStatus | null } {
     const restoreSnapshot = this.replaySnapshot;
-    const nextStatus: OnboardingStatus | null = this.mode === 'first-run' ? 'skipped' : null;
+    const nextStatus: OnboardingStatus | null = this.active && this.mode === 'first-run' ? 'skipped' : null;
     this.resetSession();
     return { restoreSnapshot, nextStatus };
   }

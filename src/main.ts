@@ -4,7 +4,7 @@
 import { SoundEngine } from './audio/soundEngine.ts';
 import { GameState } from './engine/gameState.ts';
 import { normalizeSeed } from './engine/generator.ts';
-import type { BestTimes, ClickMode, GridSize } from './engine/types.ts';
+import type { BestTimes, ClickMode, GridSize, HintResult } from './engine/types.ts';
 import {
   computeLayout,
   hitTest,
@@ -70,6 +70,8 @@ function init(): void {
   const sound = new SoundEngine(prefs.muted);
   let bestTimes: BestTimes = loadBestTimes();
   let onboarding: OnboardingController | null = null;
+  let activeGuideHint: HintResult | null = null;
+  let activeGuideStatus: string | null = null;
   const isOnboardingActive = (): boolean => onboarding?.isActive() ?? false;
 
   const saved = loadGameState();
@@ -156,6 +158,17 @@ function init(): void {
     onboardingCard.hidden = false;
   }
 
+  function clearGuideFeedback(): void {
+    if (activeGuideHint !== null && state.activeHint === activeGuideHint) {
+      state.activeHint = null;
+    }
+    if (activeGuideStatus !== null && state.statusMessage === activeGuideStatus) {
+      state.statusMessage = null;
+    }
+    activeGuideHint = null;
+    activeGuideStatus = null;
+  }
+
   function applyOnboardingStepState(): void {
     if (!onboarding?.isActive()) return;
     const step = onboarding.getStep();
@@ -173,9 +186,17 @@ function init(): void {
     if (guide) {
       state.activeHint = guide;
       state.statusMessage = guide.explanation;
+      activeGuideHint = guide;
+      activeGuideStatus = guide.explanation;
     } else if (step === 'hint-and-modes') {
+      const msg = 'Step 5 of 5: Click Hint (or press H) for a logical deduction.';
       state.activeHint = null;
-      state.statusMessage = 'Step 5 of 5: Click Hint (or press H) for a logical deduction.';
+      state.statusMessage = msg;
+      activeGuideHint = null;
+      activeGuideStatus = msg;
+    } else {
+      activeGuideHint = null;
+      activeGuideStatus = null;
     }
   }
 
@@ -211,6 +232,8 @@ function init(): void {
       renderOnboardingCard();
     } catch (err) {
       console.error('Failed to start onboarding tutorial:', err);
+      onboarding?.dismissForExternalAction();
+      clearGuideFeedback();
       if (onboardingCard) onboardingCard.hidden = true;
       skipWelcome();
       redraw();
@@ -225,7 +248,7 @@ function init(): void {
       savePrefs(prefs);
     }
     if (onboardingCard) onboardingCard.hidden = true;
-    state.clearFeedback();
+    clearGuideFeedback();
     redraw();
   }
 
@@ -235,6 +258,8 @@ function init(): void {
     prefs.onboardingStatus = nextStatus;
     savePrefs(prefs);
     if (onboardingCard) onboardingCard.hidden = true;
+    activeGuideHint = null;
+    activeGuideStatus = null;
     state.elapsedSeconds = 0;
     state.hintsUsed = 0;
     persistState();
@@ -250,7 +275,7 @@ function init(): void {
       prefs.onboardingStatus = nextStatus;
       savePrefs(prefs);
     }
-    state.clearFeedback();
+    clearGuideFeedback();
   }
 
   function startNewGame(size: GridSize, seed: number): void {

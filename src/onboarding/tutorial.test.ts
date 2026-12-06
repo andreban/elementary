@@ -120,10 +120,17 @@ describe('tutorial scenario & onboarding controller', () => {
     const completeView = controller.getStepView('desktop', false, null, 'confirm');
     expect(completeView.primaryLabel).toBe('Start Playing');
     expect(completeView.secondaryLabel).toBeNull();
+    expect(completeView.nudgeMessage).toBeNull();
+
+    controller.recordOffTargetClick();
+    expect(controller.getStepView('desktop', false, null, 'confirm').nudgeMessage).toBe(
+      'Click Start Playing to continue on this board.',
+    );
 
     const finished = controller.finish('play-tutorial');
     expect(finished).toEqual({ restoreSnapshot: null, nextStatus: 'completed' });
     expect(controller.isActive()).toBe(false);
+    expect(controller.exit()).toEqual({ restoreSnapshot: null, nextStatus: null });
   });
 
   it('supports cell-zoom workflow and responsive step copy', () => {

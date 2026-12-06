@@ -284,6 +284,10 @@ body {
   gap: 8px;
 }
 
+.onboarding-actions:not(:has(button:not([hidden]))) {
+  display: none;
+}
+
 @media (max-width: 719px) {
   .onboarding-card {
     padding: 10px 12px;
