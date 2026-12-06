@@ -6,6 +6,10 @@ import { singleBitValue } from '../engine/solver.ts';
 import type { BestTimes, ClickMode, Clue } from '../engine/types.ts';
 import { drawIcon } from './icons.ts';
 import type {
+  OnboardingRenderOverlay,
+  SpotlightTone,
+} from '../onboarding/spotlight.ts';
+import type {
   ButtonLayout,
   ClueCardLayout,
   GameLayout,
@@ -27,6 +31,7 @@ export function renderGame(
   hover: HitTarget,
   clickMode: ClickMode,
   bestTimes: BestTimes,
+  onboardingOverlay: OnboardingRenderOverlay | null = null,
 ): void {
   // 1. Background
   ctx.fillStyle = THEME.bgOuter;
@@ -360,6 +365,76 @@ export function renderGame(
   if (layout.zoomPopover) {
     drawZoomPopover(ctx, layout, layout.zoomPopover, state, hover, clickMode);
   }
+
+  // 10. Onboarding Spotlight Overlay
+  if (!state.won && onboardingOverlay) {
+    drawOnboardingOverlay(ctx, layout, onboardingOverlay);
+  }
+}
+
+function spotlightToneColor(tone: SpotlightTone): string {
+  switch (tone) {
+    case 'gold':
+      return THEME.cellHintGlow;
+    case 'green':
+      return THEME.accentGreen;
+    case 'red':
+      return THEME.accentRed;
+    case 'teal':
+      return THEME.accentTeal;
+  }
+}
+
+function appendRoundedRectSubpath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
+function drawOnboardingOverlay(
+  ctx: CanvasRenderingContext2D,
+  layout: GameLayout,
+  overlay: OnboardingRenderOverlay,
+): void {
+  ctx.save();
+
+  if (overlay.dimBackdrop) {
+    const pad = 3;
+    ctx.beginPath();
+    ctx.rect(0, 0, layout.width, layout.height);
+    for (const cutout of overlay.cutouts) {
+      const cx = Math.max(0, cutout.x - pad);
+      const cy = Math.max(0, cutout.y - pad);
+      const cw = Math.min(layout.width - cx, cutout.w + pad * 2);
+      const ch = Math.min(layout.height - cy, cutout.h + pad * 2);
+      if (cw > 0 && ch > 0) {
+        appendRoundedRectSubpath(ctx, cx, cy, cw, ch, 6);
+      }
+    }
+    ctx.fillStyle = 'rgba(12, 16, 24, 0.48)';
+    ctx.fill('evenodd');
+  }
+
+  for (const highlight of overlay.highlights) {
+    const r = highlight.rect;
+    ctx.strokeStyle = spotlightToneColor(highlight.tone);
+    ctx.lineWidth = 3;
+    drawRoundedRect(ctx, r.x, r.y, r.w, r.h, 5);
+    ctx.stroke();
+  }
+
+  ctx.restore();
 }
 
 function drawPanelTitle(

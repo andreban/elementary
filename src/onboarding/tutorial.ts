@@ -5,7 +5,7 @@ import { describeClue, findItemColumn, itemName } from '../engine/clues.ts';
 import { GameState, type SerializedGameState } from '../engine/gameState.ts';
 import { generatePuzzle } from '../engine/generator.ts';
 import { cloneBoard, countBits, evaluateClueStep, findNextHint, singleBitValue } from '../engine/solver.ts';
-import type { BoardMasks, ClickMode, Clue, GridSize, HintResult, Puzzle } from '../engine/types.ts';
+import type { BoardMasks, ClickMode, Clue, GridSize, Puzzle } from '../engine/types.ts';
 import type { ButtonId, ClueTab, HitTarget, LayoutMode } from '../render/layout.ts';
 import type { OnboardingStatus } from '../storage/persistence.ts';
 
@@ -114,37 +114,6 @@ export function buildTutorialScenario(): TutorialScenario {
 
 export function createTutorialGameState(scenario: TutorialScenario): GameState {
   return new GameState(scenario.puzzle, scenario.initialBoard);
-}
-
-function guideHint(
-  clueId: number,
-  target: TutorialCellTarget | null,
-  kind: 'eliminate' | 'confirm',
-  explanation: string,
-): HintResult {
-  return {
-    clueId,
-    targetRow: target?.row ?? -1,
-    targetCol: target?.col ?? -1,
-    targetItem: target?.item ?? -1,
-    kind,
-    explanation,
-  };
-}
-
-export function getStepGuideHint(step: OnboardingStepId, scenario: TutorialScenario): HintResult | null {
-  switch (step) {
-    case 'read-clues':
-      return guideHint(scenario.elimClue.id, null, 'eliminate', 'Step 1 of 5: Read the highlighted clue, then click Next.');
-    case 'eliminate':
-      return guideHint(scenario.elimClue.id, scenario.elimTarget, 'eliminate', 'Step 2 of 5: Eliminate the red-highlighted candidate.');
-    case 'confirm':
-      return guideHint(scenario.confirmClue.id, scenario.confirmTarget, 'confirm', 'Step 3 of 5: Confirm the green-highlighted candidate.');
-    case 'hide-clue':
-      return guideHint(scenario.confirmClue.id, null, 'confirm', 'Step 4 of 5: Click the highlighted clue to hide it.');
-    default:
-      return null;
-  }
 }
 
 export class OnboardingController {

@@ -6,7 +6,6 @@ import { countBits, solveByLogic } from '../engine/solver.ts';
 import {
   buildTutorialScenario,
   createTutorialGameState,
-  getStepGuideHint,
   OnboardingController,
   TUTORIAL_PUZZLE_SEED,
   type ReplaySnapshot,
@@ -43,7 +42,6 @@ describe('tutorial scenario & onboarding controller', () => {
 
     expect(controller.isActive()).toBe(true);
     expect(controller.getStep()).toBe('read-clues');
-    expect(getStepGuideHint('read-clues', scenario)?.clueId).toBe(scenario.elimClue.id);
 
     // Step 1: utility controls allowed; board/hint blocked
     expect(controller.isCanvasActionAllowed({ kind: 'button', id: 'mute' }, 0, 'confirm', state)).toBe(true);
