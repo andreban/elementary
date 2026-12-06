@@ -27,7 +27,41 @@
         aria-label="Elementary game board"
         tabindex="0"
       ></canvas>
+      <aside
+        id="onboarding-card"
+        class="onboarding-card onboarding-card--bottom"
+        role="region"
+        aria-live="polite"
+        aria-labelledby="onboarding-title"
+        hidden
+      >
+        <div class="onboarding-header">
+          <span id="onboarding-step-pill" class="onboarding-step-pill">Step 1 of 5</span>
+          <button type="button" id="onboarding-exit" class="retro-btn onboarding-exit-btn">Exit</button>
+        </div>
+        <h2 id="onboarding-title" class="onboarding-title">Read the Clues</h2>
+        <p id="onboarding-body" class="onboarding-body"></p>
+        <p id="onboarding-nudge" class="onboarding-nudge" hidden></p>
+        <div class="onboarding-actions">
+          <button type="button" id="onboarding-secondary" class="retro-btn" hidden></button>
+          <button type="button" id="onboarding-primary" class="retro-btn retro-btn-primary" hidden>Next</button>
+        </div>
+      </aside>
     </div>
+
+    <dialog id="welcome-dialog" class="retro-dialog" aria-labelledby="welcome-dialog-title">
+      <div class="retro-dialog-form">
+        <h2 id="welcome-dialog-title">Welcome to Elementary!</h2>
+        <p class="retro-dialog-desc">
+          Use the visual clues to deduce which icon belongs in each column of the grid.
+          Take a quick 5-step guided tutorial on a 4×4 starter board, or jump straight in.
+        </p>
+        <div class="retro-dialog-actions">
+          <button type="button" id="welcome-skip" class="retro-btn">Skip</button>
+          <button type="button" id="welcome-start" class="retro-btn retro-btn-primary">Start Tutorial</button>
+        </div>
+      </div>
+    </dialog>
 
     <dialog id="seed-dialog" class="retro-dialog" aria-labelledby="seed-dialog-title">
       <form method="dialog" id="seed-form" class="retro-dialog-form">
