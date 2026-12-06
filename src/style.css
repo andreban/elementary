@@ -290,8 +290,14 @@ body {
 
 @media (max-width: 719px) {
   .onboarding-card {
-    padding: 10px 12px;
+    padding: 9px 12px;
     gap: 6px;
+  }
+  .onboarding-card--bottom {
+    bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  }
+  .onboarding-title {
+    font-size: 0.96rem;
   }
   .onboarding-body {
     font-size: 0.84rem;

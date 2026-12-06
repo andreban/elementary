@@ -83,10 +83,12 @@ function init(): void {
     activeTab: ClueTab;
     clueScrollY: number;
     zoomedCell: { row: number; col: number } | null;
+    bottomInset: number;
   } = {
     activeTab: 'horizontal',
     clueScrollY: 0,
     zoomedCell: null,
+    bottomInset: 0,
   };
 
   let hover: HitTarget = { kind: 'none' };
@@ -133,29 +135,60 @@ function init(): void {
     saveGameState(state.serialize());
   }
 
+  function measureOnboardingBottomInset(): number {
+    if (!onboardingCard || onboardingCard.hidden || !isOnboardingActive()) return 0;
+    const rect = onboardingCard.getBoundingClientRect();
+    if (rect.height <= 0) return 0;
+    return Math.min(
+      Math.floor(viewportH * 0.45),
+      Math.max(0, Math.ceil(viewportH - rect.top) + 6),
+    );
+  }
+
   function renderOnboardingCard(): void {
     if (!onboardingCard || !onboarding?.isActive()) {
       if (onboardingCard) onboardingCard.hidden = true;
+      if (uiState.bottomInset !== 0) {
+        uiState.bottomInset = 0;
+        redraw();
+      }
       return;
     }
-    const view = onboarding.getStepView(layout.mode, layout.useCellZoom, uiState.zoomedCell, prefs.clickMode);
-    if (onboardingStepPill) onboardingStepPill.textContent = `Step ${view.stepNumber} of ${view.totalSteps}`;
-    if (onboardingTitle) onboardingTitle.textContent = view.title;
-    if (onboardingBody) onboardingBody.textContent = view.body;
-    if (onboardingNudge) {
-      onboardingNudge.textContent = view.nudgeMessage ?? '';
-      onboardingNudge.hidden = view.nudgeMessage === null;
+
+    const updateCardDom = (): void => {
+      if (!onboarding) return;
+      const view = onboarding.getStepView(layout.mode, layout.useCellZoom, uiState.zoomedCell, prefs.clickMode);
+      if (onboardingStepPill) onboardingStepPill.textContent = `Step ${view.stepNumber} of ${view.totalSteps}`;
+      if (onboardingTitle) onboardingTitle.textContent = view.title;
+      if (onboardingBody) onboardingBody.textContent = view.body;
+      if (onboardingNudge) {
+        onboardingNudge.textContent = view.nudgeMessage ?? '';
+        onboardingNudge.hidden = view.nudgeMessage === null;
+      }
+      if (onboardingExit) onboardingExit.hidden = !view.showExit;
+      if (onboardingSecondary) {
+        onboardingSecondary.textContent = view.secondaryLabel ?? '';
+        onboardingSecondary.hidden = view.secondaryLabel === null;
+      }
+      if (onboardingPrimary) {
+        onboardingPrimary.textContent = view.primaryLabel ?? '';
+        onboardingPrimary.hidden = view.primaryLabel === null;
+      }
+      onboardingCard.hidden = false;
+    };
+
+    updateCardDom();
+    const nextInset = measureOnboardingBottomInset();
+    if (nextInset !== uiState.bottomInset) {
+      uiState.bottomInset = nextInset;
+      redraw();
+      updateCardDom();
+      const settledInset = measureOnboardingBottomInset();
+      if (settledInset !== uiState.bottomInset) {
+        uiState.bottomInset = settledInset;
+        redraw();
+      }
     }
-    if (onboardingExit) onboardingExit.hidden = !view.showExit;
-    if (onboardingSecondary) {
-      onboardingSecondary.textContent = view.secondaryLabel ?? '';
-      onboardingSecondary.hidden = view.secondaryLabel === null;
-    }
-    if (onboardingPrimary) {
-      onboardingPrimary.textContent = view.primaryLabel ?? '';
-      onboardingPrimary.hidden = view.primaryLabel === null;
-    }
-    onboardingCard.hidden = false;
   }
 
   function clearGuideFeedback(): void {
@@ -235,6 +268,7 @@ function init(): void {
       onboarding?.dismissForExternalAction();
       clearGuideFeedback();
       if (onboardingCard) onboardingCard.hidden = true;
+      uiState.bottomInset = 0;
       skipWelcome();
       redraw();
     }
@@ -248,6 +282,7 @@ function init(): void {
       savePrefs(prefs);
     }
     if (onboardingCard) onboardingCard.hidden = true;
+    uiState.bottomInset = 0;
     clearGuideFeedback();
     redraw();
   }
@@ -258,6 +293,7 @@ function init(): void {
     prefs.onboardingStatus = nextStatus;
     savePrefs(prefs);
     if (onboardingCard) onboardingCard.hidden = true;
+    uiState.bottomInset = 0;
     activeGuideHint = null;
     activeGuideStatus = null;
     state.elapsedSeconds = 0;
@@ -271,6 +307,7 @@ function init(): void {
     if (!onboarding?.isActive()) return;
     const { nextStatus } = onboarding.dismissForExternalAction();
     if (onboardingCard) onboardingCard.hidden = true;
+    uiState.bottomInset = 0;
     if (nextStatus && prefs.onboardingStatus === 'unseen') {
       prefs.onboardingStatus = nextStatus;
       savePrefs(prefs);

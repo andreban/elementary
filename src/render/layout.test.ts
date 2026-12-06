@@ -174,4 +174,49 @@ describe('responsive layout', () => {
       expect(hit.kind).not.toBe('clue');
     }
   });
+
+  it('reserves bottomInset across mobile, tablet, and desktop so onboarding card never covers controls', () => {
+    const state = GameState.fromSeed(4, 1);
+    const inset = 150;
+
+    // Mobile (390x844 and 320x568)
+    for (const [w, h] of [
+      [390, 844],
+      [320, 568],
+    ] as const) {
+      const layout = computeLayout(w, h, state, 'confirm', false, {
+        ...DEFAULT_LAYOUT_UI,
+        bottomInset: inset,
+      });
+      const safeRect: Rect = { x: 0, y: 0, w, h: h - inset };
+      expect(fitsInside(layout.boardPanelRect, safeRect)).toBe(true);
+      expect(fitsInside(layout.cluePanelRect!, safeRect)).toBe(true);
+      expect(fitsInside(layout.bottomBarRect!, safeRect)).toBe(true);
+      expect(layout.cluePanelRect!.y + layout.cluePanelRect!.h).toBeLessThanOrEqual(
+        layout.bottomBarRect!.y,
+      );
+      const hintBtn = layout.buttons.find((b) => b.id === 'hint')!;
+      const modeBtn = layout.buttons.find((b) => b.id === 'mode')!;
+      expect(fitsInside(hintBtn.rect, safeRect)).toBe(true);
+      expect(fitsInside(modeBtn.rect, safeRect)).toBe(true);
+    }
+
+    // Tablet (800x600)
+    const tablet = computeLayout(800, 600, state, 'confirm', false, {
+      ...DEFAULT_LAYOUT_UI,
+      bottomInset: inset,
+    });
+    const tabletSafe: Rect = { x: 0, y: 0, w: 800, h: 600 - inset };
+    expect(fitsInside(tablet.verticalPanelRect!, tabletSafe)).toBe(true);
+    expect(fitsInside(tablet.binPanelRect!, tabletSafe)).toBe(true);
+
+    // Desktop (1280x800)
+    const desktop = computeLayout(1280, 800, state, 'confirm', false, {
+      ...DEFAULT_LAYOUT_UI,
+      bottomInset: inset,
+    });
+    const desktopSafe: Rect = { x: 0, y: 0, w: 1280, h: 800 - inset };
+    expect(fitsInside(desktop.verticalPanelRect!, desktopSafe)).toBe(true);
+    expect(fitsInside(desktop.binPanelRect!, desktopSafe)).toBe(true);
+  });
 });
