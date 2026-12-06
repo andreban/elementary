@@ -174,4 +174,71 @@ describe('responsive layout', () => {
       expect(hit.kind).not.toBe('clue');
     }
   });
+
+  it('reserves bottomInset across mobile, tablet, and desktop so onboarding card never covers controls', () => {
+    const state = GameState.fromSeed(4, 1);
+    const inset = 150;
+
+    // Mobile (390x844, 320x568 with standard & tall wrapped card insets)
+    for (const [w, h, mobileInset] of [
+      [390, 844, 150],
+      [320, 568, 150],
+      [320, 568, 190],
+    ] as const) {
+      const layout = computeLayout(w, h, state, 'confirm', false, {
+        ...DEFAULT_LAYOUT_UI,
+        bottomInset: mobileInset,
+      });
+      const safeRect: Rect = { x: 0, y: 0, w, h: h - mobileInset };
+      expect(fitsInside(layout.boardPanelRect, safeRect)).toBe(true);
+      expect(fitsInside(layout.cluePanelRect!, safeRect)).toBe(true);
+      expect(fitsInside(layout.bottomBarRect!, safeRect)).toBe(true);
+      expect(layout.cluePanelRect!.y + layout.cluePanelRect!.h).toBeLessThanOrEqual(
+        layout.bottomBarRect!.y,
+      );
+      const hintBtn = layout.buttons.find((b) => b.id === 'hint')!;
+      const modeBtn = layout.buttons.find((b) => b.id === 'mode')!;
+      expect(fitsInside(hintBtn.rect, safeRect)).toBe(true);
+      expect(fitsInside(modeBtn.rect, safeRect)).toBe(true);
+    }
+
+    // Zoom popover stays above bottomInset on compact phones (320x568 + inset 190)
+    const compactZoom = computeLayout(320, 568, state, 'confirm', false, {
+      ...DEFAULT_LAYOUT_UI,
+      zoomedCell: { row: 0, col: 0 },
+      bottomInset: 190,
+    });
+    expect(compactZoom.zoomPopover).not.toBeNull();
+    expect(fitsInside(compactZoom.zoomPopover!.rect, { x: 0, y: 0, w: 320, h: 568 - 190 })).toBe(
+      true,
+    );
+
+    // Tablet (800x600 and short landscape 720x500)
+    for (const [w, h] of [
+      [800, 600],
+      [720, 500],
+    ] as const) {
+      const tablet = computeLayout(w, h, state, 'confirm', false, {
+        ...DEFAULT_LAYOUT_UI,
+        bottomInset: inset,
+      });
+      const tabletSafe: Rect = { x: 0, y: 0, w, h: h - inset };
+      expect(fitsInside(tablet.verticalPanelRect!, tabletSafe)).toBe(true);
+      expect(fitsInside(tablet.binPanelRect!, tabletSafe)).toBe(true);
+    }
+
+    // Desktop (1280x800 and short landscape 1050x540)
+    for (const [w, h] of [
+      [1280, 800],
+      [1050, 540],
+    ] as const) {
+      const desktop = computeLayout(w, h, state, 'confirm', false, {
+        ...DEFAULT_LAYOUT_UI,
+        bottomInset: inset,
+      });
+      const desktopSafe: Rect = { x: 0, y: 0, w, h: h - inset };
+      expect(fitsInside(desktop.verticalPanelRect!, desktopSafe)).toBe(true);
+      expect(fitsInside(desktop.binPanelRect!, desktopSafe)).toBe(true);
+    }
+  });
 });

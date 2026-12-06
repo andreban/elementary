@@ -18,6 +18,7 @@ export interface LayoutUiState {
   readonly activeTab: ClueTab;
   readonly clueScrollY: number;
   readonly zoomedCell: { readonly row: number; readonly col: number } | null;
+  readonly bottomInset?: number;
 }
 
 export const DEFAULT_LAYOUT_UI: LayoutUiState = {
@@ -158,7 +159,7 @@ export function computeLayout(
 ): GameLayout {
   const mode = detectLayoutMode(width, height);
   if (mode === 'desktop') {
-    return computeDesktopLayout(width, height, state, clickMode, muted);
+    return computeDesktopLayout(width, height, state, clickMode, muted, ui);
   }
   if (mode === 'tablet') {
     return computeTabletLayout(width, height, state, clickMode, muted, ui);
@@ -534,6 +535,7 @@ function computeDesktopLayout(
   state: GameState,
   clickMode: 'confirm' | 'eliminate',
   muted: boolean,
+  ui: LayoutUiState,
 ): GameLayout {
   const pad = Math.max(6, Math.min(8, Math.floor(width * 0.008)));
   const toolbarH = 42;
@@ -602,16 +604,17 @@ function computeDesktopLayout(
   };
 
   // --- Main Content Area ---
+  const bottomInset = Math.max(0, ui.bottomInset ?? 0);
   const contentY = statusRect.y + statusRect.h + 6;
-  const contentH = Math.max(260, height - contentY - pad);
+  const contentH = Math.max(260, height - bottomInset - contentY - pad);
   const contentW = width - pad * 2;
 
   const rightW = Math.max(270, Math.min(440, Math.floor(contentW * 0.37)));
   const leftW = Math.max(300, contentW - rightW - pad);
 
   // Split left column into Board (top) + Vertical Clues (bottom)
-  const verticalH = Math.max(98, Math.min(112, Math.floor(contentH * 0.165)));
-  const boardPanelH = Math.max(200, contentH - verticalH - pad);
+  const verticalH = Math.max(88, Math.min(112, Math.floor(contentH * 0.165)));
+  const boardPanelH = Math.max(150, contentH - verticalH - pad);
 
   const boardPanelRect: Rect = {
     x: pad,
@@ -628,8 +631,8 @@ function computeDesktopLayout(
   };
 
   // Split right column into Horizontal Clues (top) + Holding Bin (bottom)
-  const binH = Math.max(96, Math.min(156, Math.floor(contentH * 0.25)));
-  const horizH = Math.max(160, contentH - binH - pad);
+  const binH = Math.max(84, Math.min(156, Math.floor(contentH * 0.25)));
+  const horizH = Math.max(150, contentH - binH - pad);
 
   const horizontalPanelRect: Rect = {
     x: pad + leftW + pad,
@@ -777,15 +780,17 @@ function computeTabletLayout(
   }
 
   // Main 2-column content area
+  const bottomInset = Math.max(0, ui.bottomInset ?? 0);
+  const effectiveH = Math.max(335, height - bottomInset);
   const contentY = statusRect.y + statusRect.h + 5;
-  const contentH = Math.max(220, height - contentY - pad);
+  const contentH = Math.max(220, effectiveH - contentY - pad);
   const contentW = width - pad * 2;
 
   const rightW = Math.max(240, Math.min(370, Math.floor(contentW * 0.39)));
   const leftW = Math.max(260, contentW - rightW - pad);
 
-  const verticalH = Math.max(88, Math.min(106, Math.floor(contentH * 0.18)));
-  const boardPanelH = Math.max(160, contentH - verticalH - pad);
+  const verticalH = Math.max(76, Math.min(106, Math.floor(contentH * 0.18)));
+  const boardPanelH = Math.max(130, contentH - verticalH - pad);
 
   const boardPanelRect: Rect = { x: pad, y: contentY, w: leftW, h: boardPanelH };
   const verticalPanelRect: Rect = {
@@ -795,8 +800,8 @@ function computeTabletLayout(
     h: verticalH,
   };
 
-  const binH = Math.max(84, Math.min(136, Math.floor(contentH * 0.24)));
-  const horizH = Math.max(140, contentH - binH - pad);
+  const binH = Math.max(76, Math.min(136, Math.floor(contentH * 0.24)));
+  const horizH = Math.max(130, contentH - binH - pad);
 
   const horizontalPanelRect: Rect = {
     x: pad + leftW + pad,
@@ -821,7 +826,7 @@ function computeTabletLayout(
   );
   const winModalRect = appendWinModal(state, boardPanelRect, buttons);
   const zoomPopover = useCellZoom
-    ? appendZoomPopover(width, height, state, clickMode, ui.zoomedCell, buttons)
+    ? appendZoomPopover(width, effectiveH, state, clickMode, ui.zoomedCell, buttons)
     : null;
 
   return {
@@ -863,6 +868,8 @@ function computeMobileLayout(
   const toolbarH = 72;
   const statusH = 22;
   const bottomBarH = 46;
+  const bottomInset = Math.max(0, ui.bottomInset ?? 0);
+  const effectiveH = Math.max(360, height - bottomInset);
   const contentW = Math.max(260, width - pad * 2);
 
   const toolbarRect: Rect = { x: pad, y: pad, w: contentW, h: toolbarH };
@@ -874,7 +881,7 @@ function computeMobileLayout(
   };
   const bottomBarRect: Rect = {
     x: pad,
-    y: Math.max(statusRect.y + statusRect.h + 200, height - pad - bottomBarH),
+    y: Math.max(statusRect.y + statusRect.h + 200, effectiveH - pad - bottomBarH),
     w: contentW,
     h: bottomBarH,
   };
@@ -987,7 +994,7 @@ function computeMobileLayout(
 
   // Main stacked area: Board (top) + Tabbed Scrollable Clues (bottom)
   const stackY = statusRect.y + statusRect.h + 5;
-  const stackH = Math.max(240, bottomBarRect.y - stackY - 5);
+  const stackH = Math.max(160, bottomBarRect.y - stackY - 5);
 
   const subCols = state.size <= 4 ? 2 : 3;
   const targetAspect = subCols / 2;
@@ -995,9 +1002,9 @@ function computeMobileLayout(
   const naturalCellH = naturalCellW / targetAspect;
   const naturalBoardH = Math.ceil(naturalCellH * state.size + 3 * (state.size - 1) + 30);
 
-  const minCluePanelH = Math.min(180, Math.floor(stackH * 0.42));
-  const maxBoardH = Math.max(160, stackH - minCluePanelH - 5);
-  const boardPanelH = Math.max(150, Math.min(naturalBoardH, maxBoardH));
+  const minCluePanelH = Math.min(180, Math.max(88, Math.floor(stackH * 0.42)));
+  const maxBoardH = Math.max(100, stackH - minCluePanelH - 5);
+  const boardPanelH = Math.max(100, Math.min(naturalBoardH, maxBoardH));
 
   const boardPanelRect: Rect = {
     x: pad,
@@ -1011,7 +1018,7 @@ function computeMobileLayout(
     x: pad,
     y: cluePanelY,
     w: contentW,
-    h: Math.max(110, bottomBarRect.y - cluePanelY - 5),
+    h: Math.max(48, bottomBarRect.y - cluePanelY - 5),
   };
 
   const { colHeaderRects, cells, minSlotDim } = buildBoardGrid(boardPanelRect, state.size);
@@ -1103,7 +1110,7 @@ function computeMobileLayout(
 
   // Overlays (priority: zoom > win)
   const zoomPopover = useCellZoom
-    ? appendZoomPopover(width, height, state, clickMode, ui.zoomedCell, buttons)
+    ? appendZoomPopover(width, effectiveH, state, clickMode, ui.zoomedCell, buttons)
     : null;
   const winModalRect = appendWinModal(state, boardPanelRect, buttons);
 

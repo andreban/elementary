@@ -8,16 +8,20 @@ const STATE_KEY = 'elementary_v1_state';
 const PREFS_KEY = 'elementary_v1_prefs';
 const STATS_KEY = 'elementary_v1_stats';
 
+export type OnboardingStatus = 'unseen' | 'completed' | 'skipped';
+
 export interface UserPrefs {
   muted: boolean;
   clickMode: ClickMode;
   lastSize: GridSize;
+  onboardingStatus: OnboardingStatus;
 }
 
-const DEFAULT_PREFS: UserPrefs = {
+export const DEFAULT_PREFS: UserPrefs = {
   muted: false,
   clickMode: 'confirm',
-  lastSize: 6,
+  lastSize: 4,
+  onboardingStatus: 'unseen',
 };
 
 function getSafeStorage(): Storage | null {
@@ -36,14 +40,43 @@ function isGridSize(v: unknown): v is GridSize {
   return v === 4 || v === 5 || v === 6;
 }
 
+function isOnboardingStatus(v: unknown): v is OnboardingStatus {
+  return v === 'unseen' || v === 'completed' || v === 'skipped';
+}
+
+export function hasExistingPlayerData(): boolean {
+  const storage = getSafeStorage();
+  if (!storage) return false;
+  try {
+    return (
+      storage.getItem(STATE_KEY) !== null ||
+      storage.getItem(PREFS_KEY) !== null ||
+      storage.getItem(STATS_KEY) !== null
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function shouldShowFirstRunWelcome(prefs: UserPrefs): boolean {
+  return prefs.onboardingStatus === 'unseen';
+}
+
 export function loadPrefs(): UserPrefs {
   const storage = getSafeStorage();
   if (!storage) return { ...DEFAULT_PREFS };
   try {
     const raw = storage.getItem(PREFS_KEY);
-    if (!raw) return { ...DEFAULT_PREFS };
+    if (raw === null) {
+      return {
+        ...DEFAULT_PREFS,
+        onboardingStatus: hasExistingPlayerData() ? 'skipped' : 'unseen',
+      };
+    }
     const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_PREFS };
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ...DEFAULT_PREFS, onboardingStatus: 'skipped' };
+    }
     const obj = parsed as Record<string, unknown>;
     return {
       muted: typeof obj.muted === 'boolean' ? obj.muted : DEFAULT_PREFS.muted,
@@ -52,9 +85,15 @@ export function loadPrefs(): UserPrefs {
           ? obj.clickMode
           : DEFAULT_PREFS.clickMode,
       lastSize: isGridSize(obj.lastSize) ? obj.lastSize : DEFAULT_PREFS.lastSize,
+      onboardingStatus: isOnboardingStatus(obj.onboardingStatus)
+        ? obj.onboardingStatus
+        : 'skipped',
     };
   } catch {
-    return { ...DEFAULT_PREFS };
+    return {
+      ...DEFAULT_PREFS,
+      onboardingStatus: hasExistingPlayerData() ? 'skipped' : 'unseen',
+    };
   }
 }
 

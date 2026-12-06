@@ -206,3 +206,100 @@ body {
 .retro-btn-primary:hover {
   background: #dca13c;
 }
+
+.onboarding-card {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  width: calc(100% - 24px);
+  max-width: 460px;
+  padding: 12px 14px;
+  border: 3px solid #f5c969;
+  border-radius: 6px;
+  background: #2b313c;
+  color: #f4eedc;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.onboarding-card--bottom {
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+}
+
+#onboarding-card[hidden],
+.onboarding-nudge[hidden],
+.onboarding-actions [hidden] {
+  display: none;
+}
+
+.onboarding-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.onboarding-step-pill {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #191d24;
+  background: #f5c969;
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+
+.onboarding-exit-btn {
+  padding: 4px 10px;
+  font-size: 0.8rem;
+}
+
+.onboarding-title {
+  margin: 0;
+  font-size: 1.05rem;
+  color: #f5c969;
+}
+
+.onboarding-body {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: #e4e8f0;
+}
+
+.onboarding-nudge {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #ff9c9c;
+}
+
+.onboarding-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.onboarding-actions:not(:has(button:not([hidden]))) {
+  display: none;
+}
+
+@media (max-width: 719px) {
+  .onboarding-card {
+    padding: 9px 12px;
+    gap: 6px;
+  }
+  .onboarding-card--bottom {
+    bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  }
+  .onboarding-title {
+    font-size: 0.96rem;
+  }
+  .onboarding-body {
+    font-size: 0.84rem;
+  }
+}

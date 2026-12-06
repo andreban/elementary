@@ -4,7 +4,7 @@
 import { SoundEngine } from './audio/soundEngine.ts';
 import { GameState } from './engine/gameState.ts';
 import { normalizeSeed } from './engine/generator.ts';
-import type { BestTimes, ClickMode, GridSize } from './engine/types.ts';
+import type { BestTimes, ClickMode, GridSize, HintResult } from './engine/types.ts';
 import {
   computeLayout,
   hitTest,
@@ -16,12 +16,17 @@ import {
 } from './render/layout.ts';
 import { renderGame } from './render/renderer.ts';
 import {
+  getStepGuideHint,
+  OnboardingController,
+} from './onboarding/tutorial.ts';
+import {
   loadBestTimes,
   loadGameState,
   loadPrefs,
   recordBestTime,
   saveGameState,
   savePrefs,
+  shouldShowFirstRunWelcome,
   type UserPrefs,
 } from './storage/persistence.ts';
 import { registerElementaryWebMcpTools } from './webmcp/tools.ts';
@@ -47,9 +52,27 @@ function init(): void {
   const helpDialog = document.getElementById('help-dialog') as HTMLDialogElement | null;
   const helpClose = document.getElementById('help-close') as HTMLButtonElement | null;
 
+  const welcomeDialog = document.getElementById('welcome-dialog') as HTMLDialogElement | null;
+  const welcomeSkip = document.getElementById('welcome-skip') as HTMLButtonElement | null;
+  const welcomeStart = document.getElementById('welcome-start') as HTMLButtonElement | null;
+
+  const onboardingCard = document.getElementById('onboarding-card') as HTMLElement | null;
+  const onboardingStepPill = document.getElementById('onboarding-step-pill');
+  const onboardingTitle = document.getElementById('onboarding-title');
+  const onboardingBody = document.getElementById('onboarding-body');
+  const onboardingNudge = document.getElementById('onboarding-nudge') as HTMLElement | null;
+  const onboardingExit = document.getElementById('onboarding-exit') as HTMLButtonElement | null;
+  const onboardingSecondary = document.getElementById('onboarding-secondary') as HTMLButtonElement | null;
+  const onboardingPrimary = document.getElementById('onboarding-primary') as HTMLButtonElement | null;
+
   const prefs: UserPrefs = loadPrefs();
+  const showWelcome = shouldShowFirstRunWelcome(prefs);
   const sound = new SoundEngine(prefs.muted);
   let bestTimes: BestTimes = loadBestTimes();
+  let onboarding: OnboardingController | null = null;
+  let activeGuideHint: HintResult | null = null;
+  let activeGuideStatus: string | null = null;
+  const isOnboardingActive = (): boolean => onboarding?.isActive() ?? false;
 
   const saved = loadGameState();
   let state: GameState = saved
@@ -60,10 +83,12 @@ function init(): void {
     activeTab: ClueTab;
     clueScrollY: number;
     zoomedCell: { row: number; col: number } | null;
+    bottomInset: number;
   } = {
     activeTab: 'horizontal',
     clueScrollY: 0,
     zoomedCell: null,
+    bottomInset: 0,
   };
 
   let hover: HitTarget = { kind: 'none' };
@@ -86,6 +111,7 @@ function init(): void {
     canvasEl.height = Math.floor(viewportH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     redraw();
+    renderOnboardingCard();
   }
 
   function redraw(): void {
@@ -105,7 +131,190 @@ function init(): void {
   }
 
   function persistState(): void {
+    if (isOnboardingActive()) return;
     saveGameState(state.serialize());
+  }
+
+  function measureOnboardingBottomInset(): number {
+    if (!onboardingCard || onboardingCard.hidden || !isOnboardingActive()) return 0;
+    const rect = onboardingCard.getBoundingClientRect();
+    if (rect.height <= 0) return 0;
+    const canvasRect = canvasEl.getBoundingClientRect();
+    const canvasBottom = canvasRect.height > 0 ? canvasRect.bottom : viewportH;
+    return Math.min(
+      Math.floor(viewportH * 0.45),
+      Math.max(0, Math.ceil(canvasBottom - rect.top) + 6),
+    );
+  }
+
+  function renderOnboardingCard(): void {
+    if (!onboardingCard || !onboarding?.isActive()) {
+      if (onboardingCard) onboardingCard.hidden = true;
+      if (uiState.bottomInset !== 0) {
+        uiState.bottomInset = 0;
+        redraw();
+      }
+      return;
+    }
+
+    const updateCardDom = (): void => {
+      if (!onboarding) return;
+      const view = onboarding.getStepView(layout.mode, layout.useCellZoom, uiState.zoomedCell, prefs.clickMode);
+      if (onboardingStepPill) onboardingStepPill.textContent = `Step ${view.stepNumber} of ${view.totalSteps}`;
+      if (onboardingTitle) onboardingTitle.textContent = view.title;
+      if (onboardingBody) onboardingBody.textContent = view.body;
+      if (onboardingNudge) {
+        onboardingNudge.textContent = view.nudgeMessage ?? '';
+        onboardingNudge.hidden = view.nudgeMessage === null;
+      }
+      if (onboardingExit) onboardingExit.hidden = !view.showExit;
+      if (onboardingSecondary) {
+        onboardingSecondary.textContent = view.secondaryLabel ?? '';
+        onboardingSecondary.hidden = view.secondaryLabel === null;
+      }
+      if (onboardingPrimary) {
+        onboardingPrimary.textContent = view.primaryLabel ?? '';
+        onboardingPrimary.hidden = view.primaryLabel === null;
+      }
+      onboardingCard.hidden = false;
+    };
+
+    updateCardDom();
+    const nextInset = measureOnboardingBottomInset();
+    if (nextInset !== uiState.bottomInset) {
+      uiState.bottomInset = nextInset;
+      redraw();
+      updateCardDom();
+      const settledInset = measureOnboardingBottomInset();
+      if (settledInset !== uiState.bottomInset) {
+        uiState.bottomInset = settledInset;
+        redraw();
+      }
+    }
+  }
+
+  function clearGuideFeedback(): void {
+    if (activeGuideHint !== null && state.activeHint === activeGuideHint) {
+      state.activeHint = null;
+    }
+    if (activeGuideStatus !== null && state.statusMessage === activeGuideStatus) {
+      state.statusMessage = null;
+    }
+    activeGuideHint = null;
+    activeGuideStatus = null;
+  }
+
+  function applyOnboardingStepState(): void {
+    if (!onboarding?.isActive()) return;
+    const step = onboarding.getStep();
+    if (layout.mode === 'mobile') {
+      const targetTab: ClueTab | null =
+        step === 'read-clues' || step === 'eliminate' ? 'horizontal'
+          : step === 'confirm' || step === 'hide-clue' ? 'vertical'
+          : null;
+      if (targetTab && uiState.activeTab !== targetTab) {
+        uiState.activeTab = targetTab;
+        uiState.clueScrollY = 0;
+      }
+    }
+    const guide = getStepGuideHint(step, onboarding.getScenario());
+    if (guide) {
+      state.activeHint = guide;
+      state.statusMessage = guide.explanation;
+      activeGuideHint = guide;
+      activeGuideStatus = guide.explanation;
+    } else if (step === 'hint-and-modes') {
+      const msg = 'Step 5 of 5: Click Hint (or press H) for a logical deduction.';
+      state.activeHint = null;
+      state.statusMessage = msg;
+      activeGuideHint = null;
+      activeGuideStatus = msg;
+    } else {
+      activeGuideHint = null;
+      activeGuideStatus = null;
+    }
+  }
+
+  function syncOnboarding(hintTriggered: boolean): void {
+    if (!onboarding?.isActive()) return;
+    if (onboarding.syncProgress(state, hintTriggered)) {
+      uiState.zoomedCell = null;
+      applyOnboardingStepState();
+      redraw();
+    }
+    renderOnboardingCard();
+  }
+
+  function skipWelcome(): void {
+    if (welcomeDialog?.open) welcomeDialog.close();
+    if (prefs.onboardingStatus === 'unseen') {
+      prefs.onboardingStatus = 'skipped';
+      savePrefs(prefs);
+    }
+  }
+
+  function startFirstRunTutorial(): void {
+    try {
+      if (welcomeDialog?.open) welcomeDialog.close();
+      onboarding ??= new OnboardingController();
+      state = onboarding.start('first-run');
+      hover = { kind: 'none' };
+      uiState.zoomedCell = null;
+      uiState.clueScrollY = 0;
+      uiState.activeTab = 'horizontal';
+      applyOnboardingStepState();
+      redraw();
+      renderOnboardingCard();
+    } catch (err) {
+      console.error('Failed to start onboarding tutorial:', err);
+      onboarding?.dismissForExternalAction();
+      clearGuideFeedback();
+      if (onboardingCard) onboardingCard.hidden = true;
+      uiState.bottomInset = 0;
+      skipWelcome();
+      redraw();
+    }
+  }
+
+  function exitOnboarding(): void {
+    if (!onboarding?.isActive()) return;
+    const { nextStatus } = onboarding.exit();
+    if (nextStatus && prefs.onboardingStatus === 'unseen') {
+      prefs.onboardingStatus = nextStatus;
+      savePrefs(prefs);
+    }
+    if (onboardingCard) onboardingCard.hidden = true;
+    uiState.bottomInset = 0;
+    clearGuideFeedback();
+    redraw();
+  }
+
+  function finishOnboarding(choice: 'play-tutorial' | 'restore-previous'): void {
+    if (!onboarding?.isActive()) return;
+    const { nextStatus } = onboarding.finish(choice);
+    prefs.onboardingStatus = nextStatus;
+    savePrefs(prefs);
+    if (onboardingCard) onboardingCard.hidden = true;
+    uiState.bottomInset = 0;
+    activeGuideHint = null;
+    activeGuideStatus = null;
+    state.elapsedSeconds = 0;
+    state.hintsUsed = 0;
+    persistState();
+    redraw();
+  }
+
+  function dismissOnboardingForExternalAction(): void {
+    if (welcomeDialog?.open) skipWelcome();
+    if (!onboarding?.isActive()) return;
+    const { nextStatus } = onboarding.dismissForExternalAction();
+    if (onboardingCard) onboardingCard.hidden = true;
+    uiState.bottomInset = 0;
+    if (nextStatus && prefs.onboardingStatus === 'unseen') {
+      prefs.onboardingStatus = nextStatus;
+      savePrefs(prefs);
+    }
+    clearGuideFeedback();
   }
 
   function startNewGame(size: GridSize, seed: number): void {
@@ -128,6 +337,7 @@ function init(): void {
   }
 
   function handleButton(id: ButtonId): void {
+    let hintSucceeded = false;
     switch (id) {
       case 'size-4':
         sound.uiClick();
@@ -200,6 +410,7 @@ function init(): void {
         break;
       case 'hint': {
         const hint = state.requestHint();
+        hintSucceeded = hint !== null;
         if (hint) {
           sound.hint();
           if (layout.mode === 'mobile' && hint.clueId !== null) {
@@ -283,6 +494,9 @@ function init(): void {
         }
         break;
     }
+    if (isOnboardingActive()) {
+      syncOnboarding(id === 'hint' && hintSucceeded);
+    }
   }
 
   function getCanvasCoords(ev: { clientX: number; clientY: number }): { x: number; y: number } {
@@ -300,6 +514,28 @@ function init(): void {
     isTouchLike: boolean,
   ): void {
     const target = hitTest(layout, state, x, y);
+    if (onboarding?.isActive()) {
+      if (!onboarding.isCanvasActionAllowed(target, button, prefs.clickMode, state)) {
+        if (target.kind !== 'none') {
+          sound.uiClick();
+          onboarding.recordOffTargetClick();
+          renderOnboardingCard();
+        }
+        return;
+      }
+      onboarding.clearNudge();
+    }
+    applyCanvasTarget(target, button, isTouchLike);
+    if (target.kind !== 'button') {
+      syncOnboarding(false);
+    }
+  }
+
+  function applyCanvasTarget(
+    target: HitTarget,
+    button: number,
+    isTouchLike: boolean,
+  ): void {
 
     if (target.kind === 'overlay-backdrop') {
       if (uiState.zoomedCell !== null) {
@@ -551,7 +787,34 @@ function init(): void {
 
   // Keyboard shortcuts
   window.addEventListener('keydown', (ev) => {
-    if (seedDialog?.open || helpDialog?.open) return;
+    if (seedDialog?.open || helpDialog?.open || welcomeDialog?.open) return;
+
+    if (onboarding?.isActive()) {
+      if (ev.key === 'Escape') {
+        if (uiState.zoomedCell !== null) {
+          uiState.zoomedCell = null;
+          redraw();
+          renderOnboardingCard();
+        } else if (onboarding.getStep() === 'complete') {
+          finishOnboarding('play-tutorial');
+        } else {
+          exitOnboarding();
+        }
+        return;
+      }
+      const meta = ev.metaKey || ev.ctrlKey;
+      const key = ev.key.toLowerCase();
+      if (meta && (key === 'z' || key === 'y')) {
+        ev.preventDefault();
+        return;
+      }
+      if (!meta && !ev.altKey) {
+        if (key === 'h' && onboarding.getStep() === 'hint-and-modes') handleButton('hint');
+        else if (key === 'm') handleButton('mute');
+        else if (key === '?') handleButton('help');
+      }
+      return;
+    }
 
     if (ev.key === 'Escape') {
       if (uiState.zoomedCell !== null) {
@@ -636,9 +899,57 @@ function init(): void {
     });
   }
 
+  // Welcome dialog & onboarding card handlers
+  if (welcomeDialog) {
+    let welcomeBackdropDown = false;
+    welcomeDialog.addEventListener('cancel', () => skipWelcome());
+    welcomeDialog.addEventListener('pointerdown', (ev) => {
+      welcomeBackdropDown = ev.target === welcomeDialog;
+    });
+    welcomeDialog.addEventListener('click', (ev) => {
+      if (welcomeBackdropDown && ev.target === welcomeDialog) skipWelcome();
+      welcomeBackdropDown = false;
+    });
+  }
+  welcomeSkip?.addEventListener('click', () => {
+    sound.uiClick();
+    skipWelcome();
+  });
+  welcomeStart?.addEventListener('click', () => {
+    sound.uiClick();
+    startFirstRunTutorial();
+  });
+  onboardingExit?.addEventListener('click', () => {
+    sound.uiClick();
+    exitOnboarding();
+  });
+  onboardingPrimary?.addEventListener('click', () => {
+    if (!onboarding?.isActive()) return;
+    sound.uiClick();
+    if (onboarding.getStep() === 'read-clues' && onboarding.advanceFromReadClues()) {
+      applyOnboardingStepState();
+      redraw();
+      renderOnboardingCard();
+    } else if (onboarding.getStep() === 'complete') {
+      finishOnboarding(onboarding.hasReplaySnapshot() ? 'restore-previous' : 'play-tutorial');
+    }
+  });
+  onboardingSecondary?.addEventListener('click', () => {
+    if (!onboarding?.isActive() || onboarding.getStep() !== 'complete') return;
+    sound.uiClick();
+    finishOnboarding('play-tutorial');
+  });
+
   // 1-second timer tick
   window.setInterval(() => {
-    if (document.hidden || state.won || seedDialog?.open || helpDialog?.open) {
+    if (
+      document.hidden ||
+      state.won ||
+      seedDialog?.open ||
+      helpDialog?.open ||
+      welcomeDialog?.open ||
+      isOnboardingActive()
+    ) {
       return;
     }
     state.elapsedSeconds += 1;
@@ -652,9 +963,13 @@ function init(): void {
   const cleanupWebMcp = registerElementaryWebMcpTools({
     getState: () => state,
     getBestTimes: () => bestTimes,
-    startNewPuzzle: (size, seed) => startNewGame(size, seed),
+    startNewPuzzle: (size, seed) => {
+      dismissOnboardingForExternalAction();
+      startNewGame(size, seed);
+    },
     randomSeed,
     syncUi: (sfx) => {
+      dismissOnboardingForExternalAction();
       if (state.won) {
         bestTimes = recordBestTime(state.size, state.elapsedSeconds);
       }
@@ -670,6 +985,15 @@ function init(): void {
   window.addEventListener('resize', resize);
   window.visualViewport?.addEventListener('resize', resize);
   resize();
+
+  if (showWelcome && welcomeDialog) {
+    try {
+      welcomeDialog.showModal();
+    } catch (err) {
+      console.error('Failed to display welcome dialog:', err);
+      skipWelcome();
+    }
+  }
 }
 
 init();
