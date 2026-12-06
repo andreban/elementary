@@ -173,6 +173,19 @@ function resolveCellStepOverlay(
   return { cutouts, highlights, dimBackdrop: true };
 }
 
+function resolveSingleClueOverlay(layout: GameLayout, clueId: number): OnboardingRenderOverlay | null {
+  const clueRect = findVisibleClueRect(layout, clueId);
+  if (!clueRect) return null;
+  const cutouts: Rect[] = [];
+  pushNonOverlappingCutout(cutouts, clueRect);
+  if (cutouts.length === 0) return null;
+  return {
+    cutouts,
+    highlights: [{ rect: clueRect, tone: 'gold' }],
+    dimBackdrop: true,
+  };
+}
+
 export function resolveOnboardingOverlay(
   step: OnboardingStepId,
   scenario: TutorialScenario,
@@ -183,14 +196,7 @@ export function resolveOnboardingOverlay(
   if (state.won || step === 'complete') return null;
 
   if (step === 'read-clues') {
-    const cutouts: Rect[] = [];
-    const highlights: SpotlightRect[] = [];
-    const elimRect = findVisibleClueRect(layout, scenario.elimClue.id);
-    if (elimRect) {
-      pushNonOverlappingCutout(cutouts, elimRect);
-      highlights.push({ rect: elimRect, tone: 'gold' });
-    }
-    return { cutouts, highlights, dimBackdrop: true };
+    return resolveSingleClueOverlay(layout, scenario.elimClue.id);
   }
 
   if (step === 'eliminate') {
@@ -218,14 +224,7 @@ export function resolveOnboardingOverlay(
   }
 
   if (step === 'hide-clue') {
-    const cutouts: Rect[] = [];
-    const highlights: SpotlightRect[] = [];
-    const confirmRect = findVisibleClueRect(layout, scenario.confirmClue.id);
-    if (confirmRect) {
-      pushNonOverlappingCutout(cutouts, confirmRect);
-      highlights.push({ rect: confirmRect, tone: 'gold' });
-    }
-    return { cutouts, highlights, dimBackdrop: true };
+    return resolveSingleClueOverlay(layout, scenario.confirmClue.id);
   }
 
   const cutouts: Rect[] = [];

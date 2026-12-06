@@ -3,6 +3,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { computeLayout, DEFAULT_LAYOUT_UI, type Rect } from '../render/layout.ts';
+import { renderGame } from '../render/renderer.ts';
+import { THEME } from '../render/theme.ts';
 import {
   chooseCoachmarkDock,
   computeClueScrollToReveal,
@@ -233,5 +235,85 @@ describe('onboarding spotlight & responsive geometry', () => {
         dimBackdrop: true,
       }),
     ).toBe('bottom');
+  });
+
+  it('returns null instead of dimming with empty cutouts when clue target is not visible', () => {
+    const scenario = buildTutorialScenario();
+    const state = createTutorialGameState(scenario);
+
+    const wrongTabLayout = computeLayout(390, 844, state, 'confirm', false, {
+      ...DEFAULT_LAYOUT_UI,
+      activeTab: 'vertical',
+    });
+    expect(resolveOnboardingOverlay('read-clues', scenario, wrongTabLayout, state, 'confirm')).toBeNull();
+
+    const wrongHideTabLayout = computeLayout(390, 844, state, 'confirm', false, {
+      ...DEFAULT_LAYOUT_UI,
+      activeTab: 'horizontal',
+    });
+    expect(resolveOnboardingOverlay('hide-clue', scenario, wrongHideTabLayout, state, 'confirm')).toBeNull();
+  });
+
+  it('renders evenodd scrim and 3px spotlight highlight borders via renderGame when active', () => {
+    const scenario = buildTutorialScenario();
+    const state = createTutorialGameState(scenario);
+    const layout = computeLayout(1280, 800, state, 'confirm', false);
+    const overlay = resolveOnboardingOverlay('eliminate', scenario, layout, state, 'confirm')!;
+    expect(overlay).not.toBeNull();
+
+    const makeSpyCtx = () => {
+      const fillCalls: Array<{ args: unknown[]; fillStyle: unknown }> = [];
+      const strokeCalls: Array<{ lineWidth: unknown; strokeStyle: unknown }> = [];
+      const rectCalls: Array<[number, number, number, number]> = [];
+      const backing: Record<string, unknown> = {
+        fillStyle: '',
+        strokeStyle: '',
+        lineWidth: 1,
+        font: '',
+        textAlign: 'left',
+        textBaseline: 'top',
+        globalAlpha: 1,
+      };
+      const ctx = new Proxy(backing, {
+        get(obj, prop: string) {
+          if (prop === 'fill') {
+            return (...args: unknown[]) => {
+              fillCalls.push({ args, fillStyle: obj['fillStyle'] });
+            };
+          }
+          if (prop === 'stroke') {
+            return () => {
+              strokeCalls.push({ lineWidth: obj['lineWidth'], strokeStyle: obj['strokeStyle'] });
+            };
+          }
+          if (prop === 'rect') {
+            return (x: number, y: number, w: number, h: number) => {
+              rectCalls.push([x, y, w, h]);
+            };
+          }
+          if (prop in obj) return obj[prop];
+          return () => undefined;
+        },
+      });
+      return { ctx: ctx as unknown as CanvasRenderingContext2D, fillCalls, strokeCalls, rectCalls };
+    };
+
+    const withOverlay = makeSpyCtx();
+    renderGame(withOverlay.ctx, layout, state, { kind: 'none' }, 'confirm', {}, overlay);
+    expect(withOverlay.fillCalls).toContainEqual({
+      args: ['evenodd'],
+      fillStyle: 'rgba(12, 16, 24, 0.48)',
+    });
+    expect(withOverlay.rectCalls).toContainEqual([0, 0, layout.width, layout.height]);
+    const tailStrokes = withOverlay.strokeCalls.slice(-overlay.highlights.length);
+    expect(tailStrokes).toEqual([
+      { lineWidth: 3, strokeStyle: THEME.cellHintGlow },
+      { lineWidth: 3, strokeStyle: THEME.cellHintGlow },
+      { lineWidth: 3, strokeStyle: THEME.accentRed },
+    ]);
+
+    const withoutOverlay = makeSpyCtx();
+    renderGame(withoutOverlay.ctx, layout, state, { kind: 'none' }, 'confirm', {}, null);
+    expect(withoutOverlay.fillCalls.filter((c) => c.args[0] === 'evenodd')).toHaveLength(0);
   });
 });

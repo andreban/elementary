@@ -282,33 +282,37 @@ function init(): void {
     }
   }
 
-  function applyOnboardingStepState(): void {
-    if (!onboarding?.isActive()) return;
+  function applyOnboardingStepState(): boolean {
+    if (!onboarding?.isActive() || layout.mode !== 'mobile') return false;
+    const prevTab = uiState.activeTab;
+    const prevScrollY = uiState.clueScrollY;
     const step = onboarding.getStep();
     const scenario = onboarding.getScenario();
-    if (layout.mode === 'mobile') {
-      const targetTab = getRequiredClueTab(step, scenario, state);
-      if (targetTab && uiState.activeTab !== targetTab) {
-        uiState.activeTab = targetTab;
-        uiState.clueScrollY = 0;
-      }
-      const tabLayout = computeLayout(
-        viewportW,
-        viewportH,
-        state,
-        prefs.clickMode,
-        sound.isMuted(),
-        uiState,
-      );
-      revealOnboardingClue(tabLayout);
+    const targetTab = getRequiredClueTab(step, scenario, state);
+    if (targetTab && uiState.activeTab !== targetTab) {
+      uiState.activeTab = targetTab;
+      uiState.clueScrollY = 0;
     }
+    const tabLayout = computeLayout(
+      viewportW,
+      viewportH,
+      state,
+      prefs.clickMode,
+      sound.isMuted(),
+      uiState,
+    );
+    revealOnboardingClue(tabLayout);
+    return uiState.activeTab !== prevTab || uiState.clueScrollY !== prevScrollY;
   }
 
   function syncOnboarding(hintTriggered: boolean): void {
     if (!onboarding?.isActive()) return;
-    if (onboarding.syncProgress(state, hintTriggered)) {
+    const advanced = onboarding.syncProgress(state, hintTriggered);
+    if (advanced) {
       uiState.zoomedCell = null;
-      applyOnboardingStepState();
+    }
+    const clueStateChanged = applyOnboardingStepState();
+    if (advanced || clueStateChanged) {
       redraw();
     }
     renderOnboardingCard();
@@ -745,6 +749,9 @@ function init(): void {
           Math.min(layout.clueMaxScrollY, activePointer.startScrollY - dy),
         );
         redraw();
+        if (applyOnboardingStepState()) {
+          redraw();
+        }
       }
       return;
     }
@@ -841,6 +848,9 @@ function init(): void {
         Math.min(layout.clueMaxScrollY, uiState.clueScrollY + ev.deltaY * 0.6),
       );
       redraw();
+      if (applyOnboardingStepState()) {
+        redraw();
+      }
     },
     { passive: false },
   );
