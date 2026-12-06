@@ -225,6 +225,10 @@ body {
   gap: 8px;
 }
 
+.onboarding-card--top {
+  top: max(14px, env(safe-area-inset-top, 0px));
+}
+
 .onboarding-card--bottom {
   bottom: max(14px, env(safe-area-inset-bottom, 0px));
 }
@@ -292,6 +296,9 @@ body {
   .onboarding-card {
     padding: 9px 12px;
     gap: 6px;
+  }
+  .onboarding-card--top {
+    top: max(8px, env(safe-area-inset-top, 0px));
   }
   .onboarding-card--bottom {
     bottom: max(8px, env(safe-area-inset-bottom, 0px));

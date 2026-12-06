@@ -4,7 +4,7 @@
 import { SoundEngine } from './audio/soundEngine.ts';
 import { GameState } from './engine/gameState.ts';
 import { normalizeSeed } from './engine/generator.ts';
-import type { BestTimes, ClickMode, GridSize, HintResult } from './engine/types.ts';
+import type { BestTimes, ClickMode, GridSize } from './engine/types.ts';
 import {
   computeLayout,
   hitTest,
@@ -16,9 +16,13 @@ import {
 } from './render/layout.ts';
 import { renderGame } from './render/renderer.ts';
 import {
-  getStepGuideHint,
-  OnboardingController,
-} from './onboarding/tutorial.ts';
+  chooseCoachmarkDock,
+  computeClueScrollToReveal,
+  getRequiredClueTab,
+  resolveOnboardingOverlay,
+  type OnboardingRenderOverlay,
+} from './onboarding/spotlight.ts';
+import { OnboardingController } from './onboarding/tutorial.ts';
 import {
   loadBestTimes,
   loadGameState,
@@ -70,8 +74,6 @@ function init(): void {
   const sound = new SoundEngine(prefs.muted);
   let bestTimes: BestTimes = loadBestTimes();
   let onboarding: OnboardingController | null = null;
-  let activeGuideHint: HintResult | null = null;
-  let activeGuideStatus: string | null = null;
   const isOnboardingActive = (): boolean => onboarding?.isActive() ?? false;
 
   const saved = loadGameState();
@@ -103,6 +105,17 @@ function init(): void {
     uiState,
   );
 
+  function getOnboardingOverlay(targetLayout: GameLayout): OnboardingRenderOverlay | null {
+    if (!onboarding?.isActive()) return null;
+    return resolveOnboardingOverlay(
+      onboarding.getStep(),
+      onboarding.getScenario(),
+      targetLayout,
+      state,
+      prefs.clickMode,
+    );
+  }
+
   function resize(): void {
     const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
     viewportW = canvasEl.clientWidth || window.innerWidth;
@@ -111,6 +124,14 @@ function init(): void {
     canvasEl.height = Math.floor(viewportH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     redraw();
+    if (isOnboardingActive()) {
+      const prevTab = uiState.activeTab;
+      const prevScrollY = uiState.clueScrollY;
+      applyOnboardingStepState();
+      if (uiState.activeTab !== prevTab || uiState.clueScrollY !== prevScrollY) {
+        redraw();
+      }
+    }
     renderOnboardingCard();
   }
 
@@ -127,12 +148,34 @@ function init(): void {
     if (!layout.useCellZoom && uiState.zoomedCell !== null) {
       uiState.zoomedCell = null;
     }
-    renderGame(ctx, layout, state, hover, prefs.clickMode, bestTimes);
+    renderGame(
+      ctx,
+      layout,
+      state,
+      hover,
+      prefs.clickMode,
+      bestTimes,
+      getOnboardingOverlay(layout),
+    );
   }
 
   function persistState(): void {
     if (isOnboardingActive()) return;
     saveGameState(state.serialize());
+  }
+
+  function setOnboardingDockClass(dock: 'top' | 'bottom'): void {
+    if (!onboardingCard) return;
+    onboardingCard.classList.toggle('onboarding-card--top', dock === 'top');
+    onboardingCard.classList.toggle('onboarding-card--bottom', dock === 'bottom');
+  }
+
+  function hideOnboardingCard(): void {
+    if (onboardingCard) {
+      onboardingCard.hidden = true;
+      setOnboardingDockClass('bottom');
+    }
+    uiState.bottomInset = 0;
   }
 
   function measureOnboardingBottomInset(): number {
@@ -147,13 +190,37 @@ function init(): void {
     );
   }
 
+  function revealOnboardingClue(targetLayout: GameLayout): boolean {
+    if (!onboarding?.isActive() || targetLayout.mode !== 'mobile' || !targetLayout.clueViewportRect) {
+      return false;
+    }
+    const step = onboarding.getStep();
+    const scenario = onboarding.getScenario();
+    const targetClueId =
+      step === 'read-clues' || step === 'eliminate'
+        ? scenario.elimClue.id
+        : step === 'confirm' || step === 'hide-clue'
+          ? scenario.confirmClue.id
+          : null;
+    if (targetClueId === null) return false;
+    const card = targetLayout.clueCards.find((c) => c.clue.id === targetClueId);
+    if (!card) return false;
+    const nextScrollY = computeClueScrollToReveal(
+      card.rect,
+      targetLayout.clueViewportRect,
+      targetLayout.clueScrollY,
+      targetLayout.clueMaxScrollY,
+    );
+    if (nextScrollY === uiState.clueScrollY) return false;
+    uiState.clueScrollY = nextScrollY;
+    return true;
+  }
+
   function renderOnboardingCard(): void {
     if (!onboardingCard || !onboarding?.isActive()) {
-      if (onboardingCard) onboardingCard.hidden = true;
-      if (uiState.bottomInset !== 0) {
-        uiState.bottomInset = 0;
-        redraw();
-      }
+      const hadInset = uiState.bottomInset !== 0;
+      hideOnboardingCard();
+      if (hadInset) redraw();
       return;
     }
 
@@ -179,59 +246,61 @@ function init(): void {
       onboardingCard.hidden = false;
     };
 
+    const baseLayout =
+      uiState.bottomInset === 0
+        ? layout
+        : computeLayout(
+            viewportW,
+            viewportH,
+            state,
+            prefs.clickMode,
+            sound.isMuted(),
+            { ...uiState, bottomInset: 0 },
+          );
+    const dock = chooseCoachmarkDock(baseLayout, getOnboardingOverlay(baseLayout));
+    setOnboardingDockClass(dock);
     updateCardDom();
-    const nextInset = measureOnboardingBottomInset();
+
+    const nextInset = dock === 'bottom' ? measureOnboardingBottomInset() : 0;
     if (nextInset !== uiState.bottomInset) {
       uiState.bottomInset = nextInset;
       redraw();
-      updateCardDom();
-      const settledInset = measureOnboardingBottomInset();
-      if (settledInset !== uiState.bottomInset) {
-        uiState.bottomInset = settledInset;
+      if (revealOnboardingClue(layout)) {
         redraw();
       }
+      updateCardDom();
+      if (dock === 'bottom') {
+        const settledInset = measureOnboardingBottomInset();
+        if (settledInset !== uiState.bottomInset) {
+          uiState.bottomInset = settledInset;
+          redraw();
+          if (revealOnboardingClue(layout)) {
+            redraw();
+          }
+        }
+      }
     }
-  }
-
-  function clearGuideFeedback(): void {
-    if (activeGuideHint !== null && state.activeHint === activeGuideHint) {
-      state.activeHint = null;
-    }
-    if (activeGuideStatus !== null && state.statusMessage === activeGuideStatus) {
-      state.statusMessage = null;
-    }
-    activeGuideHint = null;
-    activeGuideStatus = null;
   }
 
   function applyOnboardingStepState(): void {
     if (!onboarding?.isActive()) return;
     const step = onboarding.getStep();
+    const scenario = onboarding.getScenario();
     if (layout.mode === 'mobile') {
-      const targetTab: ClueTab | null =
-        step === 'read-clues' || step === 'eliminate' ? 'horizontal'
-          : step === 'confirm' || step === 'hide-clue' ? 'vertical'
-          : null;
+      const targetTab = getRequiredClueTab(step, scenario, state);
       if (targetTab && uiState.activeTab !== targetTab) {
         uiState.activeTab = targetTab;
         uiState.clueScrollY = 0;
       }
-    }
-    const guide = getStepGuideHint(step, onboarding.getScenario());
-    if (guide) {
-      state.activeHint = guide;
-      state.statusMessage = guide.explanation;
-      activeGuideHint = guide;
-      activeGuideStatus = guide.explanation;
-    } else if (step === 'hint-and-modes') {
-      const msg = 'Step 5 of 5: Click Hint (or press H) for a logical deduction.';
-      state.activeHint = null;
-      state.statusMessage = msg;
-      activeGuideHint = null;
-      activeGuideStatus = msg;
-    } else {
-      activeGuideHint = null;
-      activeGuideStatus = null;
+      const tabLayout = computeLayout(
+        viewportW,
+        viewportH,
+        state,
+        prefs.clickMode,
+        sound.isMuted(),
+        uiState,
+      );
+      revealOnboardingClue(tabLayout);
     }
   }
 
@@ -268,9 +337,7 @@ function init(): void {
     } catch (err) {
       console.error('Failed to start onboarding tutorial:', err);
       onboarding?.dismissForExternalAction();
-      clearGuideFeedback();
-      if (onboardingCard) onboardingCard.hidden = true;
-      uiState.bottomInset = 0;
+      hideOnboardingCard();
       skipWelcome();
       redraw();
     }
@@ -283,9 +350,7 @@ function init(): void {
       prefs.onboardingStatus = nextStatus;
       savePrefs(prefs);
     }
-    if (onboardingCard) onboardingCard.hidden = true;
-    uiState.bottomInset = 0;
-    clearGuideFeedback();
+    hideOnboardingCard();
     redraw();
   }
 
@@ -294,10 +359,7 @@ function init(): void {
     const { nextStatus } = onboarding.finish(choice);
     prefs.onboardingStatus = nextStatus;
     savePrefs(prefs);
-    if (onboardingCard) onboardingCard.hidden = true;
-    uiState.bottomInset = 0;
-    activeGuideHint = null;
-    activeGuideStatus = null;
+    hideOnboardingCard();
     state.elapsedSeconds = 0;
     state.hintsUsed = 0;
     persistState();
@@ -308,13 +370,11 @@ function init(): void {
     if (welcomeDialog?.open) skipWelcome();
     if (!onboarding?.isActive()) return;
     const { nextStatus } = onboarding.dismissForExternalAction();
-    if (onboardingCard) onboardingCard.hidden = true;
-    uiState.bottomInset = 0;
+    hideOnboardingCard();
     if (nextStatus && prefs.onboardingStatus === 'unseen') {
       prefs.onboardingStatus = nextStatus;
       savePrefs(prefs);
     }
-    clearGuideFeedback();
   }
 
   function startNewGame(size: GridSize, seed: number): void {
