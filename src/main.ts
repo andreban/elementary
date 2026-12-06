@@ -139,9 +139,11 @@ function init(): void {
     if (!onboardingCard || onboardingCard.hidden || !isOnboardingActive()) return 0;
     const rect = onboardingCard.getBoundingClientRect();
     if (rect.height <= 0) return 0;
+    const canvasRect = canvasEl.getBoundingClientRect();
+    const canvasBottom = canvasRect.height > 0 ? canvasRect.bottom : viewportH;
     return Math.min(
       Math.floor(viewportH * 0.45),
-      Math.max(0, Math.ceil(viewportH - rect.top) + 6),
+      Math.max(0, Math.ceil(canvasBottom - rect.top) + 6),
     );
   }
 
