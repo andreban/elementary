@@ -172,7 +172,19 @@ export class OnboardingController {
     return true;
   }
 
-  isCanvasActionAllowed(target: HitTarget, button: number, clickMode: ClickMode, state: GameState): boolean {
+  /** Lets the tutorial target work with a plain click in any click mode. */
+  getGuidedSlotAction(target: HitTarget, button: number): 'eliminate' | 'confirm' | null {
+    if (!this.active) return null;
+    if (target.kind !== 'mini-icon' && !(target.kind === 'zoom-slot' && !target.eliminated)) return null;
+    const { elimTarget, confirmTarget } = this.scenario;
+    const isSlot = (t: TutorialCellTarget) =>
+      target.row === t.row && target.col === t.col && target.item === t.item;
+    if (this.step === 'eliminate' && isSlot(elimTarget) && (button === 0 || button === 2)) return 'eliminate';
+    if (this.step === 'confirm' && isSlot(confirmTarget) && button === 0) return 'confirm';
+    return null;
+  }
+
+  isCanvasActionAllowed(target: HitTarget, button: number, state: GameState): boolean {
     if (!this.active) return true;
     if (target.kind === 'overlay-backdrop') return true;
     if (target.kind === 'button') {
@@ -182,19 +194,15 @@ export class OnboardingController {
 
     const { elimTarget, confirmTarget, confirmClue } = this.scenario;
     const isTargetCell = (t: TutorialCellTarget, row: number, col: number) => row === t.row && col === t.col;
-    const isTargetSlot = (t: TutorialCellTarget) =>
-      (target.kind === 'mini-icon' || (target.kind === 'zoom-slot' && !target.eliminated)) &&
-      isTargetCell(t, target.row, target.col) &&
-      target.item === t.item;
 
     if (this.step === 'eliminate') {
       if (target.kind === 'cell-zoom') return button === 0 && isTargetCell(elimTarget, target.row, target.col);
-      return isTargetSlot(elimTarget) && (button === 2 || (button === 0 && clickMode === 'eliminate'));
+      return this.getGuidedSlotAction(target, button) !== null;
     }
 
     if (this.step === 'confirm') {
       if (target.kind === 'cell-zoom') return button === 0 && isTargetCell(confirmTarget, target.row, target.col);
-      return isTargetSlot(confirmTarget) && button === 0 && clickMode === 'confirm';
+      return this.getGuidedSlotAction(target, button) !== null;
     }
 
     if (this.step === 'hide-clue') {
@@ -242,6 +250,12 @@ export class OnboardingController {
     const verb = layoutMode === 'desktop' ? 'Click' : 'Tap';
     const isZoomedOn = (t: TutorialCellTarget) => zoomedCell !== null && zoomedCell.row === t.row && zoomedCell.col === t.col;
 
+    const targetNudge = (t: TutorialCellTarget, col: number, colour: string, item: string): string | null => {
+      if (this.nudgeMessage === null) return null;
+      if (useCellZoom && !isZoomedOn(t)) return `Tap the highlighted cell in Column ${col} first, or tap Exit to play freely.`;
+      return `${verb} the ${colour}-highlighted ${item} icon in Column ${col}, or ${verb.toLowerCase()} Exit to play freely.`;
+    };
+
     const buildView = (
       stepNumber: number,
       title: string,
@@ -277,25 +291,25 @@ export class OnboardingController {
           body =
             clickMode === 'eliminate'
               ? `Since "${elimDesc}", ${elimItem} cannot be in Column ${elimCol}. Click the red-highlighted ${elimItem} icon to cross it out.`
-              : `Since "${elimDesc}", ${elimItem} cannot be in Column ${elimCol}. Right-click the red-highlighted ${elimItem} icon (or switch to Cross mode) to eliminate it.`;
+              : `Since "${elimDesc}", ${elimItem} cannot be in Column ${elimCol}. Click the red-highlighted ${elimItem} icon to cross it out. In regular play, right-click or switch to Cross mode to eliminate.`;
         } else {
           body =
             clickMode === 'eliminate'
               ? `Cross mode is active. Tap the red-highlighted ${elimItem} icon in Column ${elimCol} to eliminate it.`
-              : `Switch to Cross mode, then tap the red-highlighted ${elimItem} icon in Column ${elimCol} to eliminate it.`;
+              : `Tap the red-highlighted ${elimItem} icon in Column ${elimCol} to eliminate it. In regular play, switch to Cross mode first.`;
         }
-        return buildView(2, 'Eliminate a Candidate', body);
+        return buildView(2, 'Eliminate a Candidate', body, null, null, true, targetNudge(elimTarget, elimCol, 'red', elimItem));
       }
       case 'confirm': {
         let body: string;
         if (useCellZoom && !isZoomedOn(confirmTarget)) {
           body = `${confirmAnchor} is confirmed in Column ${confirmCol}, and "${confirmDesc}". Tap the highlighted cell in Column ${confirmCol} to zoom in.`;
         } else if (clickMode !== 'confirm') {
-          body = `Switch to Pick mode, then ${verb.toLowerCase()} the green-highlighted ${confirmItem} icon in Column ${confirmCol} to confirm it.`;
+          body = `${verb} the green-highlighted ${confirmItem} icon in Column ${confirmCol} to confirm it. In regular play, switch to Pick mode first.`;
         } else {
           body = `${confirmAnchor} is confirmed in Column ${confirmCol}, and "${confirmDesc}". ${verb} the green-highlighted ${confirmItem} icon in Column ${confirmCol} to confirm it.`;
         }
-        return buildView(3, 'Confirm a Cell', body);
+        return buildView(3, 'Confirm a Cell', body, null, null, true, targetNudge(confirmTarget, confirmCol, 'green', confirmItem));
       }
       case 'hide-clue':
         return buildView(
