@@ -116,6 +116,19 @@ export function createTutorialGameState(scenario: TutorialScenario): GameState {
   return new GameState(scenario.puzzle, scenario.initialBoard);
 }
 
+export function captureReplaySnapshot(
+  state: GameState,
+  lastSize: GridSize,
+  activeTab: ClueTab,
+): ReplaySnapshot | null {
+  if (state.won) return null;
+  return {
+    serializedState: state.serialize(),
+    lastSize,
+    activeTab,
+  };
+}
+
 export class OnboardingController {
   private active = false;
   private mode: OnboardingMode = 'first-run';
@@ -133,6 +146,7 @@ export class OnboardingController {
   getStep(): OnboardingStepId { return this.step; }
   getScenario(): TutorialScenario { return this.scenario; }
   hasReplaySnapshot(): boolean { return this.replaySnapshot !== null; }
+  getReplaySnapshot(): ReplaySnapshot | null { return this.replaySnapshot; }
 
   recordOffTargetClick(): void {
     this.nudgeMessage = 'Try the highlighted target, or click Exit to play freely.';

@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from 'vitest';
+import { GameState } from '../engine/gameState.ts';
 import { countBits, solveByLogic } from '../engine/solver.ts';
 import {
   buildTutorialScenario,
+  captureReplaySnapshot,
   createTutorialGameState,
   OnboardingController,
   TUTORIAL_PUZZLE_SEED,
@@ -195,7 +197,9 @@ describe('tutorial scenario & onboarding controller', () => {
 
     controller.start('replay', snapshot);
     expect(controller.hasReplaySnapshot()).toBe(true);
+    expect(controller.getReplaySnapshot()).toEqual(snapshot);
     expect(controller.exit()).toEqual({ restoreSnapshot: snapshot, nextStatus: null });
+    expect(controller.getReplaySnapshot()).toBeNull();
     expect(controller.isActive()).toBe(false);
 
     controller.start('replay', snapshot);
@@ -217,5 +221,80 @@ describe('tutorial scenario & onboarding controller', () => {
 
     controller.start('first-run');
     expect(controller.dismissForExternalAction()).toEqual({ nextStatus: 'skipped' });
+  });
+
+  it('captures in-progress ReplaySnapshot faithfully, skips won boards, and renders replay complete choices', () => {
+    const controller = new OnboardingController();
+    const scenario = controller.getScenario();
+
+    const inProgress = GameState.fromSeed(6, 77);
+    const firstClueId = inProgress.puzzle.clues[0]!.id;
+    inProgress.eliminateItem(0, 0, inProgress.puzzle.solution[0]![0]! === 0 ? 1 : 0);
+    inProgress.toggleClueHidden(firstClueId);
+    inProgress.elapsedSeconds = 85;
+    inProgress.hintsUsed = 2;
+
+    const snapshot = captureReplaySnapshot(inProgress, 6, 'bin');
+    expect(snapshot).not.toBeNull();
+    expect(snapshot!.lastSize).toBe(6);
+    expect(snapshot!.activeTab).toBe('bin');
+
+    const restored = GameState.deserialize(snapshot!.serializedState);
+    expect(restored.size).toBe(6);
+    expect(restored.puzzle.seed).toBe(77);
+    expect(restored.board).toEqual(inProgress.board);
+    expect(restored.hiddenClueIds).toEqual(inProgress.hiddenClueIds);
+    expect(restored.canUndo).toBe(true);
+    expect(restored.elapsedSeconds).toBe(85);
+    expect(restored.hintsUsed).toBe(2);
+
+    // Advance replay with snapshot to Step 5 completion
+    const replayState = controller.start('replay', snapshot);
+    controller.advanceFromReadClues();
+    replayState.eliminateItem(scenario.elimTarget.row, scenario.elimTarget.col, scenario.elimTarget.item);
+    controller.syncProgress(replayState, false);
+    replayState.confirmItem(scenario.confirmTarget.row, scenario.confirmTarget.col, scenario.confirmTarget.item);
+    controller.syncProgress(replayState, false);
+    replayState.toggleClueHidden(scenario.confirmClue.id);
+    controller.syncProgress(replayState, false);
+    replayState.requestHint();
+    controller.syncProgress(replayState, true);
+
+    expect(controller.getStep()).toBe('complete');
+    const replayComplete = controller.getStepView('desktop', false, null, 'confirm');
+    expect(replayComplete.primaryLabel).toBe('Return to Previous Game');
+    expect(replayComplete.secondaryLabel).toBe('Play This 4x4 Board');
+    expect(replayComplete.showExit).toBe(false);
+
+    controller.recordOffTargetClick();
+    expect(controller.getStepView('desktop', false, null, 'confirm').nudgeMessage).toBe(
+      'Click Return to Previous Game or Play This 4x4 Board to continue.',
+    );
+
+    // Won board yields null snapshot and single Start Playing button on completion
+    const solved = GameState.fromSeed(4, 12);
+    for (let r = 0; r < solved.size; r++) {
+      for (let c = 0; c < solved.size; c++) {
+        solved.confirmItem(r, c, solved.puzzle.solution[r]![c]!);
+      }
+    }
+    expect(solved.won).toBe(true);
+    expect(captureReplaySnapshot(solved, 4, 'horizontal')).toBeNull();
+
+    const wonReplayState = controller.start('replay', null);
+    controller.advanceFromReadClues();
+    wonReplayState.eliminateItem(scenario.elimTarget.row, scenario.elimTarget.col, scenario.elimTarget.item);
+    controller.syncProgress(wonReplayState, false);
+    wonReplayState.confirmItem(scenario.confirmTarget.row, scenario.confirmTarget.col, scenario.confirmTarget.item);
+    controller.syncProgress(wonReplayState, false);
+    wonReplayState.toggleClueHidden(scenario.confirmClue.id);
+    controller.syncProgress(wonReplayState, false);
+    wonReplayState.requestHint();
+    controller.syncProgress(wonReplayState, true);
+
+    const noSnapshotComplete = controller.getStepView('mobile', false, null, 'confirm');
+    expect(noSnapshotComplete.primaryLabel).toBe('Start Playing');
+    expect(noSnapshotComplete.secondaryLabel).toBeNull();
+    expect(noSnapshotComplete.showExit).toBe(false);
   });
 });

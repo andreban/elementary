@@ -22,7 +22,12 @@ import {
   resolveOnboardingOverlay,
   type OnboardingRenderOverlay,
 } from './onboarding/spotlight.ts';
-import { OnboardingController } from './onboarding/tutorial.ts';
+import {
+  captureReplaySnapshot,
+  OnboardingController,
+  type OnboardingMode,
+  type ReplaySnapshot,
+} from './onboarding/tutorial.ts';
 import {
   loadBestTimes,
   loadGameState,
@@ -55,6 +60,7 @@ function init(): void {
 
   const helpDialog = document.getElementById('help-dialog') as HTMLDialogElement | null;
   const helpClose = document.getElementById('help-close') as HTMLButtonElement | null;
+  const helpReplayTutorial = document.getElementById('help-replay-tutorial') as HTMLButtonElement | null;
 
   const welcomeDialog = document.getElementById('welcome-dialog') as HTMLDialogElement | null;
   const welcomeSkip = document.getElementById('welcome-skip') as HTMLButtonElement | null;
@@ -326,11 +332,26 @@ function init(): void {
     }
   }
 
-  function startFirstRunTutorial(): void {
+  let preReplayWonSnapshot: ReplaySnapshot | null = null;
+
+  function applyReplaySnapshot(snapshot: ReplaySnapshot): void {
+    state = GameState.deserialize(snapshot.serializedState);
+    prefs.lastSize = snapshot.lastSize;
+    uiState.activeTab = snapshot.activeTab;
+    uiState.clueScrollY = 0;
+  }
+
+  function resetTutorialFreePlay(): void {
+    prefs.lastSize = state.size;
+    state.elapsedSeconds = 0;
+    state.hintsUsed = 0;
+    savePrefs(prefs);
+  }
+
+  function beginOnboarding(mode: OnboardingMode, snapshot: ReplaySnapshot | null): boolean {
     try {
-      if (welcomeDialog?.open) welcomeDialog.close();
       onboarding ??= new OnboardingController();
-      state = onboarding.start('first-run');
+      state = onboarding.start(mode, snapshot);
       hover = { kind: 'none' };
       uiState.zoomedCell = null;
       uiState.clueScrollY = 0;
@@ -338,40 +359,107 @@ function init(): void {
       applyOnboardingStepState();
       redraw();
       renderOnboardingCard();
+      return true;
     } catch (err) {
       console.error('Failed to start onboarding tutorial:', err);
+      const rollbackSnapshot = snapshot ?? (mode === 'replay' ? preReplayWonSnapshot : null);
+      preReplayWonSnapshot = null;
       onboarding?.dismissForExternalAction();
+      if (rollbackSnapshot) {
+        applyReplaySnapshot(rollbackSnapshot);
+      }
       hideOnboardingCard();
-      skipWelcome();
       redraw();
+      return false;
     }
+  }
+
+  function startFirstRunTutorial(): void {
+    if (welcomeDialog?.open) welcomeDialog.close();
+    preReplayWonSnapshot = null;
+    if (!beginOnboarding('first-run', null)) {
+      skipWelcome();
+    }
+  }
+
+  function startReplayTutorial(): void {
+    if (helpDialog?.open) helpDialog.close();
+    if (onboarding?.isActive() && onboarding.getMode() === 'first-run') {
+      startFirstRunTutorial();
+      return;
+    }
+    const isNestedReplay =
+      onboarding !== null && onboarding.isActive() && onboarding.getMode() === 'replay';
+    const snapshot: ReplaySnapshot | null = isNestedReplay
+      ? (onboarding?.getReplaySnapshot() ?? null)
+      : captureReplaySnapshot(state, prefs.lastSize, uiState.activeTab);
+    if (!isNestedReplay) {
+      preReplayWonSnapshot =
+        snapshot === null && state.won
+          ? {
+              serializedState: state.serialize(),
+              lastSize: prefs.lastSize,
+              activeTab: uiState.activeTab,
+            }
+          : null;
+    }
+    beginOnboarding('replay', snapshot);
   }
 
   function exitOnboarding(): void {
     if (!onboarding?.isActive()) return;
-    const { nextStatus } = onboarding.exit();
+    const wasReplay = onboarding.getMode() === 'replay';
+    const { restoreSnapshot, nextStatus } = onboarding.exit();
+    const wonFallback = wasReplay && !restoreSnapshot ? preReplayWonSnapshot : null;
+    preReplayWonSnapshot = null;
     if (nextStatus && prefs.onboardingStatus === 'unseen') {
       prefs.onboardingStatus = nextStatus;
       savePrefs(prefs);
     }
+    const snapshotToRestore = restoreSnapshot ?? wonFallback;
+    let restoredReplay = false;
+    if (snapshotToRestore) {
+      applyReplaySnapshot(snapshotToRestore);
+      restoredReplay = true;
+    } else if (wasReplay) {
+      const saved = loadGameState();
+      if (saved) {
+        state = GameState.deserialize(saved);
+        uiState.clueScrollY = 0;
+        restoredReplay = true;
+      }
+    }
+    if (!restoredReplay) {
+      resetTutorialFreePlay();
+    }
+    uiState.zoomedCell = null;
+    hover = { kind: 'none' };
     hideOnboardingCard();
+    persistState();
     redraw();
   }
 
   function finishOnboarding(choice: 'play-tutorial' | 'restore-previous'): void {
     if (!onboarding?.isActive()) return;
-    const { nextStatus } = onboarding.finish(choice);
+    const { restoreSnapshot, nextStatus } = onboarding.finish(choice);
+    preReplayWonSnapshot = null;
     prefs.onboardingStatus = nextStatus;
-    savePrefs(prefs);
+    if (restoreSnapshot) {
+      applyReplaySnapshot(restoreSnapshot);
+      savePrefs(prefs);
+    } else {
+      resetTutorialFreePlay();
+    }
+    uiState.zoomedCell = null;
+    hover = { kind: 'none' };
     hideOnboardingCard();
-    state.elapsedSeconds = 0;
-    state.hintsUsed = 0;
     persistState();
     redraw();
   }
 
   function dismissOnboardingForExternalAction(): void {
     if (welcomeDialog?.open) skipWelcome();
+    preReplayWonSnapshot = null;
     if (!onboarding?.isActive()) return;
     const { nextStatus } = onboarding.dismissForExternalAction();
     hideOnboardingCard();
@@ -866,7 +954,7 @@ function init(): void {
           redraw();
           renderOnboardingCard();
         } else if (onboarding.getStep() === 'complete') {
-          finishOnboarding('play-tutorial');
+          finishOnboarding(onboarding.hasReplaySnapshot() ? 'restore-previous' : 'play-tutorial');
         } else {
           exitOnboarding();
         }
@@ -968,6 +1056,10 @@ function init(): void {
       helpBackdropDown = false;
     });
   }
+  helpReplayTutorial?.addEventListener('click', () => {
+    sound.uiClick();
+    startReplayTutorial();
+  });
 
   // Welcome dialog & onboarding card handlers
   if (welcomeDialog) {
