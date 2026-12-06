@@ -667,7 +667,7 @@ function init(): void {
   ): void {
     const target = hitTest(layout, state, x, y);
     if (onboarding?.isActive()) {
-      if (!onboarding.isCanvasActionAllowed(target, button, prefs.clickMode, state)) {
+      if (!onboarding.isCanvasActionAllowed(target, button, state)) {
         if (target.kind !== 'none') {
           sound.uiClick();
           onboarding.recordOffTargetClick();
@@ -725,8 +725,10 @@ function init(): void {
       }
 
       const wasWon = state.won;
-      const shouldEliminate =
-        button === 2 || (button === 0 && prefs.clickMode === 'eliminate');
+      const guided = onboarding?.getGuidedSlotAction(target, button) ?? null;
+      const shouldEliminate = guided !== null
+        ? guided === 'eliminate'
+        : button === 2 || (button === 0 && prefs.clickMode === 'eliminate');
 
       if (shouldEliminate) {
         if (state.eliminateItem(target.row, target.col, target.item)) {
@@ -789,8 +791,10 @@ function init(): void {
 
     if (target.kind === 'mini-icon') {
       const wasWon = state.won;
-      const shouldEliminate =
-        button === 2 || (button === 0 && prefs.clickMode === 'eliminate');
+      const guided = onboarding?.getGuidedSlotAction(target, button) ?? null;
+      const shouldEliminate = guided !== null
+        ? guided === 'eliminate'
+        : button === 2 || (button === 0 && prefs.clickMode === 'eliminate');
 
       if (shouldEliminate) {
         if (state.eliminateItem(target.row, target.col, target.item)) {
